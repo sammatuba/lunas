@@ -19,8 +19,8 @@
   // needs-r2-end
   "routes": [
     {
-      "pattern": "lunas.sammatuba.com/*",
-      "zone_name": "sammatuba.com"
+      "pattern": "lunas.sammatuba.com",
+      "custom_domain": true
     }
   ],
   "observability": {
