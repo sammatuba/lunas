@@ -5,7 +5,11 @@
   "compatibility_date": "2026-11-01",
   "routes": [
     {
-      "pattern": "lunas.sammatuba.com/mcp*",
+      "pattern": "lunas.sammatuba.com/mcp",
+      "zone_name": "sammatuba.com"
+    },
+    {
+      "pattern": "lunas.sammatuba.com/mcp/*",
       "zone_name": "sammatuba.com"
     },
     {
