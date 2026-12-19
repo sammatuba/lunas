@@ -1,0 +1,16 @@
+{
+  "$schema": "meos-repo.v1",
+  "version": 1,
+  "id": "lunas",
+  "repo_id": "9f6c3e2b-5b9a-4e28-9c6e-12c9f10b7d41",
+  "runtime": {
+    "mode": "codex"
+  },
+  "skills_ignored_directories": [],
+  "files": {
+    ".meos/runtime.py": "436839199300bec5a358dfe268e510eb9a553e3f432a3715a35b3d2f7c879793",
+    ".meos/lifecycle.md": "f80e8b964bce25061890df18329bb577a2ae52f3730638f61dc80dc5e2657c4c",
+    "meos": "6f9445a132159cb9bbf4bfb58e7bd98f6f8e76cc64f66e3f1f39c75bd0fe4b92",
+    ".meos/meos-dsh-update.sh": "e0440dce8d11e1cb045059430000000000000000000000000000000000000000"
+  }
+}

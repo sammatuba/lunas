@@ -1,0 +1,15 @@
+{
+  "name": "Lunas",
+  "slug": "lunas",
+  "tagline": "Verified Philippine hospitals, animal bite centers & PhilHealth directory",
+  "description": "Query 17,600+ official Philippine health facilities from DOH NHFR and PhilHealth accredited lists across 26 care categories — read-only, provenance-pinned, with canonical citation links.",
+  "transport": "streamable-http",
+  "endpoint": "https://lunas.sammatuba.com/mcp",
+  "serverCardUrl": "https://lunas.sammatuba.com/.well-known/mcp/server-card.json",
+  "authentication": "none",
+  "homepageUrl": "https://lunas.sammatuba.com",
+  "documentationUrl": "https://lunas.sammatuba.com/mcp-server",
+  "privacyPolicyUrl": "https://lunas.sammatuba.com/privacy",
+  "termsOfServiceUrl": "https://lunas.sammatuba.com/terms",
+  "iconUrl": "https://lunas.sammatuba.com/icons/icon-512.png"
+}

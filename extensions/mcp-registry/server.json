@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.sammatuba.lunas/registry",
+  "title": "Lunas — Philippine Health Facility Directory",
+  "description": "Read-only remote MCP server querying 17,600+ official Philippine DOH NHFR hospitals, animal bite centers, and PhilHealth-accredited facilities across 26 care categories.",
+  "version": "1.0.0",
+  "websiteUrl": "https://lunas.sammatuba.com",
+  "repository": {
+    "url": "https://github.com/sammatuba/lunas",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://lunas.sammatuba.com/mcp"
+    }
+  ]
+}

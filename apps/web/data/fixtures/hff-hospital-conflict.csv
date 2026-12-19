@@ -1,0 +1,3 @@
+fac_code,fac_name,fac_type,reg_name,prov_name,municity,brgy_name,street,latitude,longitude,serv_cap,beds,e_mail,website,landline1,prec_latlo
+HFF-100,Santo Nino Provincial Hospital,Hospital,Region IV-A (Calabarzon),Rizal,Cainta,Santo Nino,1 A. Bonifacio Avenue,14.5772,121.0813,Level 2,120,info@santonino.example,https://santonino.example,(02) 8456 7890,High
+HFF-100,Santo Nino Provincial Hospital Annex,Hospital,Region IV-A (Calabarzon),Rizal,Cainta,Santo Nino,1 A. Bonifacio Avenue,14.5772,121.0813,Level 2,80,info@santonino.example,https://santonino.example,(02) 8456 7890,High

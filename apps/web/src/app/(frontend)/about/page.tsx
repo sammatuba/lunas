@@ -1,0 +1,218 @@
+import { ShieldCheck } from 'lucide-react'
+import type { Metadata } from 'next/types'
+import { JsonLd } from '@/components/JsonLd'
+import { loadRegistryProvenance } from '@/utilities/facilityRegistry'
+import { buildDatasetJsonLd, siteUrl } from '@/utilities/facilitySeo'
+
+// Fully static (Amendment 4): provenance only changes when the data lane
+// rebuilds, which is exactly when the site is rebuilt and redeployed.
+// SOURCE_LABELS gains the PhilHealth entry (source ids come from the
+// manifest; this map keeps them human-readable).
+
+function formatDate(isoTimestamp: string): string {
+  const parsed = new Date(isoTimestamp)
+  if (Number.isNaN(parsed.getTime())) {
+    return isoTimestamp
+  }
+  return new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(parsed)
+}
+
+const SOURCE_LABELS: Record<string, string> = {
+  'nhfr-animal-bite-center': 'Animal bite centers (name-variant keyword filter)',
+  'nhfr-abtc': 'Animal bite treatment centers (facility-type filter)',
+  'nhfr-hospital': 'Hospitals (nationwide hospital layer)',
+  'philhealth-accredited-2026-11': 'PhilHealth accredited facilities (26 list PDFs)',
+}
+
+const ROW_COUNT_LABELS: Array<{ key: string; label: string }> = [
+  { key: 'input', label: 'Rows read from captured sources' },
+  { key: 'equivalentDuplicates', label: 'Equivalent duplicate rows collapsed' },
+  { key: 'rejected', label: 'Rows rejected (missing fields or out-of-range coordinates)' },
+  { key: 'unmapped', label: 'Rows published without coordinates' },
+  { key: 'published', label: 'Facilities published to the directory' },
+]
+
+export default async function AboutPage() {
+  const provenance = await loadRegistryProvenance()
+  const rowCounts = provenance.rowCounts ?? {}
+
+  return (
+    <main className="pb-24">
+      {/* Dataset markup (Amendment 5): the registry as a citable, provenance-
+          backed dataset for Dataset Search and answer engines. */}
+      <JsonLd data={buildDatasetJsonLd(provenance, siteUrl())} />
+      <section className="border-b border-border/60 bg-primary/5 dark:bg-primary/10">
+        <div className="container pb-8 pt-12">
+          <div className="max-w-3xl">
+            <h1 className="text-4xl font-semibold tracking-tight">Where our data comes from</h1>
+            <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
+              Every facility in this directory mirrors an official record of the Philippine
+              Department of Health&rsquo;s National Health Facility Registry (NHFR). This page
+              exposes the full provenance chain: which sources were captured, when, under what
+              license, and with what content hash &mdash; so every capture can be reviewed and
+              re-verified later.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <div className="container pt-10">
+        <section aria-labelledby="policy-heading" className="mb-12 max-w-3xl">
+          <h2 className="mb-3 text-xl font-semibold" id="policy-heading">
+            What we publish, and what we never publish
+          </h2>
+          <ul className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
+            <li className="flex items-start gap-2">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                Facility facts are exactly what the registry records &mdash; identification,
+                classification, service capability, bed capacity, contacts, and coordinates. The
+                site never adds claims the registry does not make: no operating hours, no
+                affiliations, no accessibility attributes.
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                Sources are captured with receipts (source URL, retrieval timestamp, license note,
+                and a SHA-256 content hash). The published artifacts are hash-verified against those
+                receipts; a provenance or quality failure blocks publication.
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                Invalid rows are counted and reported, never silently dropped, and conflicting
+                duplicates hard-fail the build instead of being resolved quietly.
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                Editorial descriptions, where a facility has one, are clearly labeled as
+                site-provided and are never part of the registry record.
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        <section aria-labelledby="counts-heading" className="mb-12">
+          <h2 className="mb-3 text-xl font-semibold" id="counts-heading">
+            Current registry snapshot
+          </h2>
+          {provenance.builtAt ? (
+            <p className="mb-4 text-sm text-muted-foreground">
+              Artifacts built {formatDate(provenance.builtAt)} (UTC).
+            </p>
+          ) : null}
+          {provenance.rowCounts ? (
+            <dl className="grid gap-x-6 gap-y-2 rounded-lg border border-border bg-card p-5 text-sm shadow-xs sm:grid-cols-2">
+              {ROW_COUNT_LABELS.map((entry) => {
+                const value =
+                  entry.key in rowCounts
+                    ? Number(rowCounts[entry.key as keyof typeof rowCounts])
+                    : null
+                if (value === null || Number.isNaN(value)) {
+                  return null
+                }
+                return (
+                  <div className="flex items-baseline justify-between gap-4" key={entry.key}>
+                    <dt className="text-muted-foreground">{entry.label}</dt>
+                    <dd className="font-semibold tabular-nums">{value.toLocaleString('en-PH')}</dd>
+                  </div>
+                )
+              })}
+            </dl>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Registry artifacts have not been built yet.
+            </p>
+          )}
+        </section>
+
+        <section aria-labelledby="sources-heading">
+          <h2 className="mb-3 text-xl font-semibold" id="sources-heading">
+            Captured sources
+          </h2>
+          {provenance.sources.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No sources recorded in the manifest yet.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {provenance.sources.map((source) => (
+                <li
+                  className="rounded-lg border border-border bg-card p-5 shadow-xs"
+                  key={source.sourceId}
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <h3 className="font-semibold">
+                      {SOURCE_LABELS[source.sourceId] ?? source.sourceId}
+                    </h3>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {source.sourceId}
+                    </span>
+                  </div>
+                  <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
+                    <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+                      <dt className="text-muted-foreground">Source</dt>
+                      <dd>
+                        {source.sourceUrl ? (
+                          <a
+                            className="font-medium text-primary underline underline-offset-4 hover:no-underline"
+                            href={source.sourceUrl}
+                            rel="nofollow noreferrer"
+                            target="_blank"
+                          >
+                            {source.sourceUrl}
+                          </a>
+                        ) : (
+                          'Not recorded'
+                        )}
+                      </dd>
+                    </div>
+                    <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+                      <dt className="text-muted-foreground">Captured</dt>
+                      <dd>
+                        {source.retrievedAt
+                          ? `${formatDate(source.retrievedAt)} (UTC)`
+                          : 'Not recorded'}
+                      </dd>
+                    </div>
+                    <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+                      <dt className="text-muted-foreground">License</dt>
+                      <dd>{source.license ?? 'Not recorded'}</dd>
+                    </div>
+                    <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+                      <dt className="text-muted-foreground">SHA-256 (capture)</dt>
+                      <dd className="break-all font-mono text-xs">
+                        {source.sha256 ?? 'Not recorded'}
+                      </dd>
+                    </div>
+                    {source.notes ? (
+                      <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
+                        <dt className="text-muted-foreground">Capture notes</dt>
+                        <dd className="text-muted-foreground">{source.notes}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}
+
+export function generateMetadata(): Metadata {
+  return {
+    title: 'Data provenance',
+    description:
+      'Full provenance for the Lunas Philippine health facility registry: captured official DOH and PhilHealth sources, retrieval dates, licenses, content hashes, and quality counts.',
+    alternates: {
+      canonical: '/about',
+    },
+  }
+}

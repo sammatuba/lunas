@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // Deployed only by scripts/cf-basemap-upload.mjs for the duration of one
+  // upload run and deleted afterwards — never carries long-lived state.
+  // The UPLOADER_SECRET var is injected at deploy time by the driver.
+  "name": "hff-basemap-uploader",
+  "main": "./index.ts",
+  "compatibility_date": "2026-11-01",
+  "r2_buckets": [
+    {
+      "binding": "BASEMAP",
+      "bucket_name": "hff-basemap"
+    }
+  ]
+}

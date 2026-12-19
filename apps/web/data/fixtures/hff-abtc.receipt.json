@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "path": "hff-abtc.csv",
+      "sha256": "21c4b665ef45ec64785696bca1e3b47358b0e7382184319d0cc8ba65f93ccef6",
+      "bytes": 622
+    }
+  ],
+  "license": "synthetic fixture; not official NHFR data",
+  "notes": "Committed fixture for build-lane testing only; animal bite treatment center registry schema with ownership and capability extras.",
+  "retrievedAt": "2026-11-07T00:00:00Z",
+  "sha256": "fca720f835187e7a64355c683f2c22fed0002c0488836634230b75e38150427c",
+  "sourceId": "hff-abtc",
+  "sourceUrl": "fixture://apps/health-facility-finder/data/fixtures/hff-abtc.csv"
+}

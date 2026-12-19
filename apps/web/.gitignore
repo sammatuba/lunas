@@ -1,0 +1,36 @@
+build
+dist / media
+node_modules
+.DS_Store
+.env
+.next
+.open-next
+.wrangler
+next-env.d.ts
+.vercel
+
+# Payload default media upload directory
+public/media/
+
+public/robots.txt
+public/sitemap*.xml
+
+
+# Playwright
+node_modules/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Cloud Run build context: the basemap is staged locally, never committed
+deployed-artifacts/basemap.pmtiles
+
+# Cloud Run staging context (built locally, never committed)
+deploy-staging/
+.neon
+.env.local
+# R2 S3 credentials for the basemap multipart upload (cf-deploy.mjs)
+.env.r2
+# LHCI chrome-profile WSL path quirk
+C:*

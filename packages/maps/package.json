@@ -1,0 +1,51 @@
+{
+  "name": "@lunas/maps",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./client": {
+      "types": "./src/client.tsx",
+      "default": "./src/client.tsx"
+    },
+    "./range": {
+      "types": "./src/range.ts",
+      "default": "./src/range.ts"
+    },
+    "./geo": {
+      "types": "./src/geo.ts",
+      "default": "./src/geo.ts"
+    },
+    "./navigation": {
+      "types": "./src/navigation.ts",
+      "default": "./src/navigation.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "peerDependencies": {
+    "@protomaps/basemaps": "^5.7.2",
+    "maplibre-gl": "^6.6.0",
+    "pmtiles": "^4.5.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  },
+  "devDependencies": {
+    "@protomaps/basemaps": "5.7.2",
+    "@types/geojson": "7946.0.16",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.5",
+    "maplibre-gl": "6.6.0",
+    "pmtiles": "4.5.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "typescript": "5.9.3",
+    "vitest": "4.0.18"
+  }
+}

@@ -1,0 +1,15 @@
+schemaVersion: 1
+mapping: fixture-source-mapping.yml
+outputDir: .local/artifacts-hff-fixture-good
+artifacts:
+  parquet: facilities.parquet
+  json: facilities.json
+  geojson: facilities.geojson
+  qualityReport: quality-report.json
+  manifest: manifest.json
+  rejectedRows: rejected-rows.csv
+sources:
+  - sourceId: hff-hospital
+    receiptPath: fixtures/hff-hospital.receipt.json
+  - sourceId: hff-abtc
+    receiptPath: fixtures/hff-abtc.receipt.json

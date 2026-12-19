@@ -1,0 +1,27 @@
+{
+  "name": "lunas",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Lunas — Philippine health facility directory, provenance-backed dataset, and MCP reference server",
+  "packageManager": "pnpm@11.23.0",
+  "engines": {
+    "node": "24.15.0",
+    "pnpm": "11.23.0"
+  },
+  "scripts": {
+    "format:check": "biome check --formatter-enabled=true --linter-enabled=false --assist-enabled=true .",
+    "lint": "oxlint --type-aware --type-check --deny-warnings .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test:unit",
+    "build": "pnpm --filter @lunas/web build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.10",
+    "@lhci/cli": "0.15.1",
+    "@types/node": "22.19.9",
+    "oxlint": "1.79.0",
+    "oxlint-tsgolint": "7.0.2001",
+    "tsx": "4.22.4",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,5 @@
+fac_code,fac_name,fac_type,reg_name,prov_name,municity,brgy_name,street,latitude,longitude,serv_cap,beds,e_mail,website,landline1,prec_latlo
+HFF-001,City General Hospital,Hospital,Region IV-A (Calabarzon),Rizal,Cainta,Santo Nino,1 A. Bonifacio Avenue,14.5772,121.0813,Level 2,150,info@citygeneral.example,https://citygeneral.example,(02) 8123 4567,High
+HFF-002,Balete District Hospital,Hospital,Western Visayas,Aklan,Balete,Poblacion,Municipal Hall Compound,,,,,,,,
+HFF-003,Riverside Infirmary,Hospital,Central Luzon,Bulacan,Malolos,Mabolo,MacArthur Highway 9,15.1204,-300.5,Level 3,200,info@riverside.example,https://riverside.example,0917 123 4567,
+HFF-004,Highland Municipal Hospital,Hospital,Car,Cordillera Administrative Region,Baguio,Camp Allen,Naguilian Road,16.4321,120.9876,,,info@highland.example,,,

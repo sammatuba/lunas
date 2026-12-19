@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "path": "hff-hospital-conflict.csv",
+      "sha256": "33353fe9e6a8007a4c90a93b09d867d585f2cd4bfb3cfc1b75eb95ac49494651",
+      "bytes": 580
+    }
+  ],
+  "license": "synthetic fixture; not official NHFR data",
+  "notes": "Committed conflict fixture: same facilityId with divergent payloads must hard-fail the build.",
+  "retrievedAt": "2026-11-07T00:00:00Z",
+  "sha256": "7efe3b190807feb73cc651d753d583508eef9f1c5b9f1400c74ffd958534720e",
+  "sourceId": "hff-hospital",
+  "sourceUrl": "fixture://apps/health-facility-finder/data/fixtures/hff-hospital-conflict.csv"
+}

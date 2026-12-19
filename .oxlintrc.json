@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "nextjs", "jsx-a11y", "vitest"],
+  "categories": {},
+  "rules": {
+    "no-console": "off",
+    "no-unused-vars": "error",
+    "typescript/no-explicit-any": "off",
+    "typescript/await-thenable": "off",
+    "typescript/no-useless-default-assignment": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/unbound-method": "off",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "react/jsx-key": "error",
+    "react/react-in-jsx-scope": "off",
+    "react/set-state-in-effect": "off",
+    "react/refs": "off",
+    "nextjs/no-before-interactive-script-outside-document": "off",
+    "jsx-a11y/alt-text": "error",
+    "jsx-a11y/heading-has-content": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "vitest/no-focused-tests": "error"
+  },
+  "ignorePatterns": [
+    "**/.next/**",
+    "**/out/**",
+    "**/.open-next/**",
+    "**/.local/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/coverage/**",
+    "**/node_modules/**",
+    "**/public/maplibre/**",
+    "**/public/duckdb/**",
+    "**/font-data.ts",
+    "**/.venv/**"
+  ],
+  "overrides": [
+    {
+      "files": ["apps/web/**"],
+      "rules": {
+        "nextjs/no-html-link-for-pages": "off"
+      }
+    }
+  ]
+}

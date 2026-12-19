@@ -1,0 +1,134 @@
+schemaVersion: 1
+sources:
+  nhfr-hospital:
+    columns:
+      fac_code: facilityId
+      fac_name: name
+      fac_type: facilityType
+      reg_name: region
+      prov_name: province
+      municity: cityMunicipality
+      brgy_name: barangay
+      street: address
+      latitude: latitude
+      longitude: longitude
+      landline1: phone
+    # Extra NHFR hospital columns published via the data-foundation extraColumns
+    # extension (domain-neutral): shorthand form = trimmed string passthrough,
+    # explicit form = typed target.
+    extras:
+      serv_cap: serviceCapability
+      beds:
+        target: bedCapacity
+        type: integer
+      e_mail: email
+      website: website
+    # prec_latlo -> coordinatePrecision through the data-foundation value-map
+    # extension: recorded NHFR precision becomes the canonical enum, with
+    # unmatched values falling back to 'unknown' (never overstating registry
+    # precision). Unmapped-status rows keep null precision.
+      prec_latlo:
+        target: coordinatePrecision
+        type: string
+        values:
+          High: exact
+          high: exact
+          Medium: approximate
+          Low: approximate
+          low: approximate
+  # The ABTC feature layer records contact and capability columns the
+  # animal-bite-centers app never published; this combined registry publishes
+  # them verbatim (public claims stay within recorded registry fields).
+  # Ownership exists only on the ABTC layer, so hospital rows carry an empty
+  # ownership string. precision_ '0' (one row) is unmatched by the value map
+  # and falls back to 'unknown' — never overstating registry precision.
+  nhfr-abtc:
+    columns:
+      Facility_C: facilityId
+      Facility_N: name
+      Health_Fac: facilityType
+      Ownership: ownership
+      Region_Nam: region
+      Province_N: province
+      City_Munic: cityMunicipality
+      Barangay_N: barangay
+      Street_Nam: address
+      latitude: latitude
+      longitude: longitude
+      Landline_N: phone
+    extras:
+      Email_Addr: email
+      Official_W: website
+      Service_Ca: serviceCapability
+      Bed_Capaci:
+        target: bedCapacity
+        type: integer
+      precision_:
+        target: coordinatePrecision
+        type: string
+        values:
+          High: exact
+          high: exact
+          Medium: approximate
+          Low: approximate
+          low: approximate
+  nhfr-animal-bite-center:
+    columns:
+      Facility_C: facilityId
+      Facility_N: name
+      Health_Fac: facilityType
+      Ownership: ownership
+      Region_Nam: region
+      Province_N: province
+      City_Munic: cityMunicipality
+      Barangay_N: barangay
+      Street_Nam: address
+      latitude: latitude
+      longitude: longitude
+      Landline_N: phone
+    extras:
+      Email_Addr: email
+      Official_W: website
+      Service_Ca: serviceCapability
+      Bed_Capaci:
+        target: bedCapacity
+        type: integer
+      precision_:
+        target: coordinatePrecision
+        type: string
+        values:
+          High: exact
+          high: exact
+          Medium: approximate
+          Low: approximate
+          low: approximate
+  # PhilHealth accredited-facility lists (CY 2026, 26 package PDFs merged by
+  # the app's extractor into one CSV — see scripts/philhealth/). The source
+  # records no facility identifiers or coordinates: ids are derived in the
+  # extractor, coordinates stay empty (published null, never inferred), and
+  # `categories`/`accreditationExpiries` carry the per-package accreditation
+  # facts as extra columns. Region headers are mapped to the exact NHFR
+  # region strings by the extractor so one filter dimension serves both.
+  philhealth-accredited-2026-11:
+    columns:
+      facilityId: facilityId
+      name: name
+      facilityType: facilityType
+      ownership: ownership
+      region: region
+      province: province
+      cityMunicipality: cityMunicipality
+      barangay: barangay
+      address: address
+      latitude: latitude
+      longitude: longitude
+      phone: phone
+      sourceUpdatedAt: sourceUpdatedAt
+    extras:
+      email: email
+      serviceCapability: serviceCapability
+      bedCapacity:
+        target: bedCapacity
+        type: integer
+      categories: categories
+      accreditationExpiries: accreditationExpiries

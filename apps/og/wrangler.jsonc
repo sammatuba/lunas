@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lunas-og",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "routes": [
+    {
+      "pattern": "lunas.sammatuba.com/og/*",
+      "zone_name": "sammatuba.com"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "REGISTRY",
+      "database_name": "hff-registry",
+      "database_id": "31867706-bee9-460d-94e6-d31e9e785e1a"
+    }
+  ]
+}

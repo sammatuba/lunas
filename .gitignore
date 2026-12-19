@@ -1,0 +1,76 @@
+# Dependencies and builds
+node_modules/
+.next/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Lunas static-PWA generated staging (owning generators: next build +
+# scripts/prepare-public.mjs; public/basemap is a dev-time symlink)
+apps/web/out/
+apps/web/public/duckdb/
+apps/web/public/basemap/
+apps/web/deployed-artifacts/basemap.pmtiles
+
+# Local configuration
+.env
+.env.local
+.env.*.local
+.env.r2
+!.env.example
+
+# Tool state and generated local artifacts
+.local/
+.mise.local.toml
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Browser receipts
+playwright-report/
+test-results/
+.lighthouseci/
+
+# Agent session state
+.zcode/
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/
+
+# MEOS-REPO:START
+# Track the installed contract/runtime; keep session state local.
+!/.meos/
+/.meos/*
+!/.meos/repo.json
+!/.meos/runtime.py
+!/.meos/lifecycle.md
+!/.meos/meos-dsh-update.sh
+!/meos
+# MEOS-REPO:END
+
+# MEOS-SKILLS:START
+# Track portable Codex skill entrypoints.
+!/.agents/
+!/.agents/skills/
+!/.agents/skills/meos-strategy/
+!/.agents/skills/meos-strategy/SKILL.md
+!/.agents/skills/meos-intent/
+!/.agents/skills/meos-intent/SKILL.md
+!/.agents/skills/meos-implement/
+!/.agents/skills/meos-implement/SKILL.md
+!/.agents/skills/meos-review/
+!/.agents/skills/meos-review/SKILL.md
+!/.agents/skills/meos-wrapup/
+!/.agents/skills/meos-wrapup/SKILL.md
+# MEOS-SKILLS:END
+
+# chrome-launcher WSL profile leaks (L-030): literal UNC-name dirs at repo root
+\\\\wsl.localhost*
+
+# Wrangler local state and generated D1 seed SQL
+.wrangler/
+apps/mcp/seed.sql

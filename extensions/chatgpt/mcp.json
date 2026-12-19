@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "lunas": {
+      "type": "http",
+      "url": "https://lunas.sammatuba.com/mcp",
+      "auth": {
+        "type": "none"
+      }
+    }
+  }
+}

@@ -1,0 +1,94 @@
+min_version = "2026.8.0"
+
+[settings]
+experimental = true
+lockfile = true
+
+[tools]
+node = "24.15.0"
+pnpm = "11.23.0"
+python = "3.13"
+uv = "0.12.1"
+opencode = "1.18.22"
+"github:protomaps/go-pmtiles" = "1.31.2"
+
+[tasks.bootstrap]
+description = "Install locked dependencies and pinned release tools"
+run = "./scripts/bootstrap.sh"
+
+[tasks.check]
+description = "Run deterministic static, lint, typecheck, and unit/int gates"
+run = "./scripts/check.sh"
+
+[tasks."agent:doctor"]
+description = "Validate repository agent configuration"
+run = "./scripts/agent-doctor.sh"
+
+[tasks."agent:learnings"]
+description = "Validate the operational learnings ledger and its guardrail targets"
+run = "node ./scripts/check-learnings.mjs"
+depends = ["agent:doctor"]
+
+[tasks."perf:audit"]
+description = "Run mobile Lighthouse performance gates"
+run = "pnpm -r --if-present perf:audit"
+
+[tasks."perf:ratchet"]
+description = "Ratchet accepted route transfer budgets"
+run = "pnpm -r --if-present perf:ratchet"
+
+[tasks.verify]
+description = "Run checks, production browser smoke, and Lighthouse"
+depends = ["check"]
+run = "./scripts/verify.sh"
+
+[tasks."data:fixture"]
+description = "Build and verify committed Lunas data fixtures"
+run = "./apps/web/scripts/data-fixture.sh"
+
+[tasks."data:build"]
+description = "Build official captured Lunas registry data"
+run = "uv run --project packages/data-foundation data-foundation build --config apps/web/data/build.yml"
+
+[tasks."web:dev"]
+description = "Run the Lunas static PWA dev server at http://localhost:3003"
+run = "pnpm --filter @lunas/web dev"
+
+[tasks."web:review"]
+description = "Build (if needed) and serve the exported Lunas PWA at http://localhost:3003"
+run = """
+set -a
+NEXT_PUBLIC_SERVER_URL="http://localhost:3003"
+set +a
+if [ ! -f apps/web/out/index.html ]; then
+  echo "No export yet - building (first run takes a few minutes)..."
+  pnpm --filter @lunas/web build
+fi
+cd apps/web
+echo "Review Lunas at http://localhost:3003. Ctrl+C to stop."
+exec node scripts/static-server.mjs out 3003
+"""
+
+[tasks."web:deploy"]
+description = "Deploy the Lunas static PWA and R2 basemap proxy to Cloudflare"
+run = "cd apps/web && node scripts/cf-deploy.mjs"
+
+[tasks."mcp:seed"]
+description = "Regenerate D1 seed SQL and load the local Lunas MCP registry database"
+run = "pnpm --filter @lunas/mcp seed"
+
+[tasks."mcp:dev"]
+description = "Run the Lunas MCP Worker locally at http://127.0.0.1:8790/mcp"
+run = "pnpm --filter @lunas/mcp dev"
+
+[tasks."mcp:deploy"]
+description = "Deploy the Lunas remote MCP server Worker to Cloudflare"
+run = "pnpm --filter @lunas/mcp cf:deploy"
+
+[tasks."og:dev"]
+description = "Run the Lunas OG preview-card Worker locally at http://127.0.0.1:8791"
+run = "pnpm --filter @lunas/og dev"
+
+[tasks."og:deploy"]
+description = "Deploy the Lunas OG preview-card Worker to Cloudflare"
+run = "pnpm --filter @lunas/og cf:deploy"

@@ -1,0 +1,64 @@
+schemaVersion: 1
+sources:
+  # The two fixture sources deliberately publish the same extra targets from
+  # differently named source columns; the staged views must resolve each CSV's
+  # own columns (divergent-column extras staging).
+  hff-hospital:
+    columns:
+      fac_code: facilityId
+      fac_name: name
+      fac_type: facilityType
+      reg_name: region
+      prov_name: province
+      municity: cityMunicipality
+      brgy_name: barangay
+      street: address
+      latitude: latitude
+      longitude: longitude
+      landline1: phone
+    extras:
+      serv_cap: serviceCapability
+      beds:
+        target: bedCapacity
+        type: integer
+      e_mail: email
+      website: website
+      prec_latlo:
+        target: coordinatePrecision
+        type: string
+        values:
+          High: exact
+          high: exact
+          Medium: approximate
+          Low: approximate
+          low: approximate
+  hff-abtc:
+    columns:
+      Facility_C: facilityId
+      Facility_N: name
+      Health_Fac: facilityType
+      Ownership: ownership
+      Region_Nam: region
+      Province_N: province
+      City_Munic: cityMunicipality
+      Barangay_N: barangay
+      Street_Nam: address
+      latitude: latitude
+      longitude: longitude
+      Landline_N: phone
+    extras:
+      Email_Addr: email
+      Official_W: website
+      Service_Ca: serviceCapability
+      Bed_Capaci:
+        target: bedCapacity
+        type: integer
+      precision_:
+        target: coordinatePrecision
+        type: string
+        values:
+          High: exact
+          high: exact
+          Medium: approximate
+          Low: approximate
+          low: approximate

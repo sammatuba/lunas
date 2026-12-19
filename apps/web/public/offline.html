@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1" name="viewport" />
+    <title>Offline — Lunas</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #fafaf9;
+        color: #1c1917;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0c0a09;
+          color: #fafaf9;
+        }
+      }
+      .card {
+        max-width: 26rem;
+        padding: 2rem;
+        text-align: center;
+      }
+      .dot {
+        width: 0.75rem;
+        height: 0.75rem;
+        border-radius: 9999px;
+        background: #0d6565;
+        margin: 0 auto 1.25rem;
+      }
+      h1 {
+        font-size: 1.25rem;
+        margin: 0 0 0.5rem;
+      }
+      p {
+        margin: 0;
+        line-height: 1.6;
+        opacity: 0.75;
+        font-size: 0.925rem;
+      }
+      a {
+        color: #128f8f;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div aria-hidden="true" class="dot"></div>
+      <h1>You&rsquo;re offline</h1>
+      <p>
+        This page isn&rsquo;t cached yet. Pages and searches you&rsquo;ve opened before stay
+        available offline — try the home page, or reconnect to load this one.
+      </p>
+      <p style="margin-top: 1rem"><a href="/">Go to the home page</a></p>
+    </main>
+  </body>
+</html>

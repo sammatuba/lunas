@@ -1,0 +1,34 @@
+{
+ "note": "Derived client artifacts for the static PWA (intent Amendment 4). Inputs are the receipted registry artifacts; the data lane (data/build.yml + verify) remains the provenance authority. Regenerate with scripts/build-data-artifacts.py after every data lane rebuild.",
+ "generator": "apps/health-facility-finder/scripts/build-data-artifacts.py",
+ "inputs": {
+  "facilities.json": {
+   "sha256": "470d2e1b77f47bcc6a2dd570a38bbf93b2652902ec71d8ee2f0d16fbbeb6532c",
+   "bytes": 15165940
+  },
+  "manifest.json": {
+   "sha256": "9d8826717aaadb180836685c9fc9a2c2ee3c1f657e7402045ad30b774dee002e",
+   "builtAt": "2026-11-09T22:46:59Z"
+  }
+ },
+ "outputs": {
+  "facilities.parquet": {
+   "sha256": "75239e3afc79b0bd52c876a7020f13269c3a8eaadf4aeea2b0d45ca7837b20a1",
+   "bytes": 1428883
+  },
+  "summary.json": {
+   "sha256": "d5177d7b87015e66a7c4bef9b90e131143bc0dcc7e7aa1bad205e35c25a2c723",
+   "bytes": 4730
+  },
+  "featured.json": {
+   "sha256": "762c64405a091acf7feb97b0a03941f833ff16ec5fd0495bfd9711f979bad490",
+   "bytes": 53906
+  }
+ },
+ "policy": {
+  "featuredPoolSize": 120,
+  "featuredMaxPerRegion": 12,
+  "parquetCompression": "zstd",
+  "categoryLogic": "mirrors src/utilities/categories.ts"
+ }
+}

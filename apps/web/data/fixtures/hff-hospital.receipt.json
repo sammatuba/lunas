@@ -1,0 +1,15 @@
+{
+  "files": [
+    {
+      "path": "hff-hospital.csv",
+      "sha256": "0db16c551dba1c6d6045d3754dee9e869a0e408946c596a9da53b0fdc114c4d9",
+      "bytes": 810
+    }
+  ],
+  "license": "synthetic fixture; not official NHFR data",
+  "notes": "Committed fixture for build-lane testing only; hospital registry schema.",
+  "retrievedAt": "2026-11-07T00:00:00Z",
+  "sha256": "da59958c391afb154d5dba46b5c0441f61eddd0805a13bd7f83d3feb09d831e8",
+  "sourceId": "hff-hospital",
+  "sourceUrl": "fixture://apps/health-facility-finder/data/fixtures/hff-hospital.csv"
+}

@@ -1,0 +1,272 @@
+{
+ "builtAt": "2026-11-09T22:46:59Z",
+ "totals": {
+  "facilities": 17627,
+  "withCoordinates": 1406,
+  "categories": 26,
+  "regions": 20
+ },
+ "groups": [
+  {
+   "slug": "hospitals",
+   "label": "Hospitals",
+   "count": 3316,
+   "categories": [
+    {
+     "slug": "hospital",
+     "label": "Hospital",
+     "count": 3316
+    }
+   ]
+  },
+  {
+   "slug": "emergency",
+   "label": "Animal bite & emergency",
+   "count": 1763,
+   "categories": [
+    {
+     "slug": "animal-bite",
+     "label": "Animal bite",
+     "count": 1694
+    },
+    {
+     "slug": "ambulance",
+     "label": "Ambulance",
+     "count": 104
+    }
+   ]
+  },
+  {
+   "slug": "everyday",
+   "label": "Everyday care",
+   "count": 7089,
+   "categories": [
+    {
+     "slug": "yakap",
+     "label": "YAKAP primary care",
+     "count": 4138
+    },
+    {
+     "slug": "gamot",
+     "label": "GAMOT medicine",
+     "count": 3483
+    },
+    {
+     "slug": "dental",
+     "label": "Dental",
+     "count": 687
+    },
+    {
+     "slug": "optometry",
+     "label": "Optometry",
+     "count": 125
+    }
+   ]
+  },
+  {
+   "slug": "mother-child",
+   "label": "Mother & child",
+   "count": 5711,
+   "categories": [
+    {
+     "slug": "maternity",
+     "label": "Maternity",
+     "count": 3140
+    },
+    {
+     "slug": "postpartum",
+     "label": "Postpartum ultrasound",
+     "count": 3222
+    },
+    {
+     "slug": "antenatal",
+     "label": "Antenatal ultrasound",
+     "count": 1908
+    },
+    {
+     "slug": "transvaginal-ultrasound",
+     "label": "Transvaginal ultrasound",
+     "count": 90
+    },
+    {
+     "slug": "pelvic-ultrasound",
+     "label": "Pelvic ultrasound",
+     "count": 92
+    },
+    {
+     "slug": "family-planning",
+     "label": "Family planning",
+     "count": 1465
+    },
+    {
+     "slug": "malnutrition",
+     "label": "Malnutrition care",
+     "count": 209
+    }
+   ]
+  },
+  {
+   "slug": "chronic",
+   "label": "Dialysis & chronic care",
+   "count": 1394,
+   "categories": [
+    {
+     "slug": "dialysis",
+     "label": "Dialysis",
+     "count": 1012
+    },
+    {
+     "slug": "cancer-treatment",
+     "label": "Cancer treatment",
+     "count": 16
+    },
+    {
+     "slug": "hiv-treatment",
+     "label": "HIV treatment",
+     "count": 342
+    },
+    {
+     "slug": "drug-rehab",
+     "label": "Drug rehabilitation",
+     "count": 24
+    }
+   ]
+  },
+  {
+   "slug": "infectious",
+   "label": "Infectious disease",
+   "count": 2235,
+   "categories": [
+    {
+     "slug": "tb-dots",
+     "label": "TB-DOTS",
+     "count": 2097
+    },
+    {
+     "slug": "malaria",
+     "label": "Malaria",
+     "count": 100
+    },
+    {
+     "slug": "covid-testing",
+     "label": "COVID-19 testing",
+     "count": 105
+    },
+    {
+     "slug": "community-isolation",
+     "label": "Community isolation",
+     "count": 2
+    },
+    {
+     "slug": "covid-home-care",
+     "label": "COVID-19 home care",
+     "count": 11
+    }
+   ]
+  },
+  {
+   "slug": "diagnostics",
+   "label": "Lab, tests & procedures",
+   "count": 886,
+   "categories": [
+    {
+     "slug": "clinical-laboratory",
+     "label": "Clinical laboratory",
+     "count": 222
+    },
+    {
+     "slug": "cancer-screening",
+     "label": "Cancer screening",
+     "count": 415
+    },
+    {
+     "slug": "ambulatory-surgery",
+     "label": "Ambulatory surgery",
+     "count": 281
+    }
+   ]
+  }
+ ],
+ "regions": [
+  {
+   "region": "AUTONOMOUS REGION IN MUSLIM MINDANAO (ARMM)",
+   "count": 466
+  },
+  {
+   "region": "CORDILLERA ADMINISTRA TIVE REGION (CAR)",
+   "count": 556
+  },
+  {
+   "region": "CORDILLERA ADMINISTRATIVE REGION (CAR)",
+   "count": 1
+  },
+  {
+   "region": "NATIONAL CAPITAL REGION (NCR)",
+   "count": 2481
+  },
+  {
+   "region": "REGION I (ILOCOS REGION)",
+   "count": 726
+  },
+  {
+   "region": "REGION II (CAGAYAN VALLEY)",
+   "count": 1079
+  },
+  {
+   "region": "REGION III (CENTRAL LUZON)",
+   "count": 2066
+  },
+  {
+   "region": "REGION IV-A (CALABAR ZON)",
+   "count": 1949
+  },
+  {
+   "region": "REGION IV-A (CALABARZON)",
+   "count": 3
+  },
+  {
+   "region": "REGION IV-B (MIMAROPA)",
+   "count": 961
+  },
+  {
+   "region": "REGION IX (ZAMBOANGA PENINSULA)",
+   "count": 551
+  },
+  {
+   "region": "REGION V (BICOL REGION)",
+   "count": 735
+  },
+  {
+   "region": "REGION VI (WESTERN VISAYAS)",
+   "count": 1045
+  },
+  {
+   "region": "REGION VII (CENTRAL VISAYAS)",
+   "count": 1307
+  },
+  {
+   "region": "REGION VIII (EASTERN VISAYAS)",
+   "count": 835
+  },
+  {
+   "region": "REGION X (NORTHERN MINDANAO)",
+   "count": 1012
+  },
+  {
+   "region": "REGION XI (DAVAO REGION)",
+   "count": 677
+  },
+  {
+   "region": "REGION XII (SOCCSKSA RGEN)",
+   "count": 75
+  },
+  {
+   "region": "REGION XII (SOCCSKSARGEN)",
+   "count": 589
+  },
+  {
+   "region": "REGION XIII (CARAGA)",
+   "count": 513
+  }
+ ]
+}

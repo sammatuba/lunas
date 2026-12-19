@@ -1,0 +1,57 @@
+# Lunas repository operating contract
+
+## Purpose
+
+**Lunas** (`https://lunas.sammatuba.com`) is a public-good, provenance-backed Philippine health facility directory and remote Model Context Protocol (MCP) reference server covering hospitals, animal bite treatment centers, dialysis, maternity, TB-DOTS, primary care, and 26 total PhilHealth/DOH care categories.
+
+## Repository map
+
+- `apps/web` (`@lunas/web`): static-export PWA directory (`output: 'export'`), DuckDB-WASM client discovery, SEO/AEO hubs, and Cloudflare Worker R2 basemap range proxy (`lunas-web`).
+- `apps/mcp` (`@lunas/mcp`): production remote MCP server (`lunas-mcp`) over Streamable HTTP + Cloudflare D1 for ChatGPT, Claude, Gemini, and MCP clients.
+- `apps/og` (`@lunas/og`): dynamic 1200×630 OpenGraph card Worker (`lunas-og`) backed by D1 + `resvg-wasm`.
+- `packages/contracts` (`@lunas/contracts`): runtime-neutral Zod schemas for facilities and provenance.
+- `packages/maps` (`@lunas/maps`): reusable MapLibre/PMTiles map client, haversine geo utilities, and navigation hand-offs.
+- `packages/data-foundation`: Python/DuckDB receipt verification, validation, and deterministic artifact build pipeline.
+- `extensions/`: marketplace & registry manifests for ChatGPT, Claude Connectors, Gemini CLI Extensions, and the Official MCP Registry.
+- `.local/`: ignored raw official captures with SHA-256 receipts, generated build artifacts, Lighthouse reports, and verification receipts.
+- `docs/`: stack, boundaries, visual standard, operational protocol/learnings, roadmap, and Lunas implementation intent.
+
+## Supported commands
+
+Use root `mise run` entrypoints only (kept in lockstep with `mise.toml` and `scripts/agent-doctor.mjs`, see L-014):
+
+- Core: `bootstrap`, `check`, `agent:doctor`, `agent:learnings`, `perf:audit`, `perf:ratchet`, `verify`
+- Web lane: `web:dev`, `web:review`, `web:deploy`
+- MCP lane: `mcp:seed`, `mcp:dev`, `mcp:deploy`
+- OG lane: `og:dev`, `og:deploy`
+- Data lane: `data:fixture`, `data:build`
+
+`mise run check` is the fast deterministic gate. `mise run verify` is the production browser and Lighthouse gate.
+
+## Ownership boundaries
+
+- Apps (`apps/*`) may import shared packages (`packages/*`). Shared packages must never import app code.
+- `@lunas/contracts` imports no React, Next.js, Cloudflare Workers, or Node-only APIs.
+- `@lunas/maps` and `packages/data-foundation` stay domain-neutral; source mappings and category taxonomy live under `apps/web/`.
+- `apps/web/deployed-artifacts/facilities.json` is the complete committed registry index; `facilities.parquet` is its DuckDB-WASM client projection.
+
+## Generated files
+
+Never hand-edit generated Parquet, GeoJSON, PMTiles, manifests, `seed.sql`, `font-data.ts`, lockfiles, or Lighthouse receipts. Change source configuration and run the owning generator.
+
+## Data provenance & safety invariants
+
+- Official source files require a receipt with source URL, retrieval timestamp, license note, file list, and SHA-256. Never infer columns by position, silently discard invalid rows, resolve conflicting duplicate IDs quietly, or fabricate coordinates/hours/claims.
+- Public facility claims on web, OG cards, JSON-LD, `/llms.txt`, and MCP responses must never exceed recorded registry fields.
+- No accounts, tracking, cookies, or personal data collection; browser geolocation stays on-device.
+- PMTiles byte ranges and all HTTP `206` responses bypass service-worker caches.
+- `apps/mcp`, `apps/og`, and `apps/web` deploy as isolated Cloudflare Workers so an error in one lane cannot take down the others.
+
+<!-- MEOS-REPO:START -->
+## MEOS installed
+
+This is a MEOS repository; `.meos/repo.json` is its indicator.
+At the first task in each session, run `bash ./meos start`
+from the Git root (including when launched in a subdirectory), then read
+[MEOS lifecycle](.meos/lifecycle.md). Follow the project's own routes and skills.
+<!-- MEOS-REPO:END -->

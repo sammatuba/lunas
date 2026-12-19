@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">
+<style>
+  #light-icon { display: inline; }
+  #dark-icon { display: none; }
+  @media (prefers-color-scheme: dark) {
+    #light-icon { display: none; }
+    #dark-icon { display: inline; }
+  }
+</style>
+<g id="light-icon">
+  <rect width="64" height="64" rx="14" fill="#0d6565"/>
+  <g transform="translate(14 14) scale(1.5)" fill="#ffffff">
+    <rect x="10.6" y="4" width="2.8" height="16" rx="1.2"/>
+    <rect x="4" y="10.6" width="16" height="2.8" rx="1.2"/></g>
+</g>
+<g id="dark-icon">
+  <rect width="64" height="64" rx="14" fill="#6bcac9"/>
+  <g transform="translate(14 14) scale(1.5)" fill="#0a0a0a">
+    <rect x="10.6" y="4" width="2.8" height="16" rx="1.2"/>
+    <rect x="4" y="10.6" width="16" height="2.8" rx="1.2"/></g>
+</g>
+</svg>

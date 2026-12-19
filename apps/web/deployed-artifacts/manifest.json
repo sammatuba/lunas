@@ -1,0 +1,64 @@
+{
+  "artifacts": [
+    {
+      "bytes": 1408313,
+      "path": "facilities.geojson",
+      "sha256": "69a4f577208569afb09603cab4c15aa083d12a5617354074dad875f179af757c"
+    },
+    {
+      "bytes": 15165940,
+      "path": "facilities.json",
+      "sha256": "470d2e1b77f47bcc6a2dd570a38bbf93b2652902ec71d8ee2f0d16fbbeb6532c"
+    },
+    {
+      "bytes": 1520492,
+      "path": "facilities.parquet",
+      "sha256": "4cab02ea55daa64bf2008b8f8957e0a0383d121fd5cc8147b27a7dc8f08c936f"
+    },
+    {
+      "bytes": 327745,
+      "path": "quality-report.json",
+      "sha256": "8570bc49005e16d20cb85af374f8955a1f508fc0c2e313c589da0c4d09365f18"
+    }
+  ],
+  "builtAt": "2026-11-09T22:46:59Z",
+  "duckdbVersion": "1.5.5",
+  "rowCounts": {
+    "equivalentDuplicates": 3,
+    "input": 17630,
+    "published": 17627,
+    "rejected": 0,
+    "unmapped": 16221
+  },
+  "schemaVersion": 1,
+  "sourceReceipt": {
+    "nhfr-abtc": {
+      "license": "Public domain - DOH NHFR",
+      "notes": "Official DOH National Health Facility Registry export; DOH ArcGIS Online org dohph.maps.arcgis.com (orgId mnYJ21GiFTR97WFg), owner doh_admin, feature layer 'ABTC' (services5.arcgis.com/.../ABTC/FeatureServer/0). Files fetched via the official ArcGIS Hub download/export API: https://hub.arcgis.com/api/download/v1/items/b5a3318481864e7192425df72c3778ee/CSV?spatialRefId=4326&layers=0&where=<url-encoded where>; format=csv, spatialRefId=4326; HTTP 200 text/csv confirmed per file. Per-region row counts cross-checked against the official returnCountOnly query API. Regions offered and covered (8): CAR, NCR, REGION I (ILOCOS), REGION II (CAGAYAN VALLEY), REGION III (CENTRAL LUZON), REGION IV-A (CALABARZON), REGION VII (CENTRAL VISAYAS), REGION VIII (EASTERN VISAYAS). 'all.csv' is the nationwide export. Keyword filter: Health_Fac LIKE '%Animal Bite Treatment Center%' (AND Region_Nam equality per region file); every offered region has matching facilities.",
+      "retrievedAt": "2026-08-24T20:26:02Z",
+      "sha256": "fcd4a263c90e17a424816ee73c44202dbeaf631a3fa3aedb73966b459f1818e0",
+      "sourceUrl": "https://www.arcgis.com/home/item.html?id=b5a3318481864e7192425df72c3778ee"
+    },
+    "nhfr-animal-bite-center": {
+      "license": "Public domain - DOH NHFR",
+      "notes": "Official DOH National Health Facility Registry export; DOH ArcGIS Online org dohph.maps.arcgis.com (orgId mnYJ21GiFTR97WFg), owner doh_admin, feature layer 'ABTC' (services5.arcgis.com/.../ABTC/FeatureServer/0). Files fetched via the official ArcGIS Hub download/export API: https://hub.arcgis.com/api/download/v1/items/b5a3318481864e7192425df72c3778ee/CSV?spatialRefId=4326&layers=0&where=<url-encoded where>; format=csv, spatialRefId=4326; HTTP 200 text/csv confirmed per file. Per-region row counts cross-checked against the official returnCountOnly query API. Regions offered and covered (8): CAR, NCR, REGION I (ILOCOS), REGION II (CAGAYAN VALLEY), REGION III (CENTRAL LUZON), REGION IV-A (CALABARZON), REGION VII (CENTRAL VISAYAS), REGION VIII (EASTERN VISAYAS). 'all.csv' is the nationwide export. Keyword filter: (Health_Fac LIKE '%Animal Bite Center%' OR Facility_N LIKE '%Animal Bite Center%') because the registry facility-type field holds the single value 'Animal Bite Treatment Center'; 'Animal Bite Center' variants are encoded in facility names. Matching facilities exist only in REGION III (3 rows). Remaining regions (CAR, NCR, REGION I, II, IV-A, VII, VIII) were verified zero-match via the official returnCountOnly API; the Hub export service cannot materialize zero-row exports, so no per-region files exist for those regions.",
+      "retrievedAt": "2026-08-24T20:26:02Z",
+      "sha256": "08b06330314ea7d0ec3096efc4918ffc83772df0aa14e8b0ae4131a0e745b851",
+      "sourceUrl": "https://www.arcgis.com/home/item.html?id=b5a3318481864e7192425df72c3778ee"
+    },
+    "nhfr-hospital": {
+      "license": "Public domain - DOH NHFR",
+      "notes": "Official DOH National Health Facility Registry export; ArcGIS item a530cf3abd4d499ab5ab904207ab84ec, DOH ArcGIS Online org mnYJ21GiFTR97WFg (same org as the nhfr-abtc receipt), owner doh_admin, feature layer 'DOH_Hospital' (services5.arcgis.com/mnYJ21GiFTR97WFg/ArcGIS/rest/services/DOH_Hospital/FeatureServer/0). File fetched via the official ArcGIS Hub download/export API: https://hub.arcgis.com/api/download/v1/items/a530cf3abd4d499ab5ab904207ab84ec/csv?spatialRefId=4326&layers=0 (302 to hub.arcgis.com/api/v3/datasets/a530cf3abd4d499ab5ab904207ab84ec_0/downloads/data?format=csv&spatialRefId=4326&where=1%3D1, followed); format=csv, spatialRefId=4326; final HTTP 200 with Content-Type text/csv confirmed, filename DOH_Hospital.csv, 480639 bytes; HTTP evidence in all.csv.headers. Row profile: total rows 1382; duplicate fac_code 0 (1382 distinct); serv_cap distribution Level 1: 835, Level 2: 342, Level 3: 119, empty: 85, anomalous non-level value '14': 1; beds empty cells 0; prec_latlo distribution High 1057, high 106, Medium 208, Low 8, low 1, empty 2; rows lacking latitude or longitude 0 (full coordinate coverage).",
+      "retrievedAt": "2026-08-26T05:03:55Z",
+      "sha256": "4815ee233e70c7ca7a128af1c3b6cc27783783c931e3fe61df4cddbe0538a280",
+      "sourceUrl": "https://www.arcgis.com/home/item.html?id=a530cf3abd4d499ab5ab904207ab84ec"
+    },
+    "philhealth-accredited-2026-11": {
+      "license": "Official PhilHealth publication (public government information); no explicit license statement on the source page — republished with attribution and source links on the provenance page",
+      "notes": "PhilHealth accredited-facility lists for CY 2026, one PDF per accreditation package, linked from the index page. Captured files are the 26 PDFs listed below plus the derived all.csv produced by apps/health-facility-finder/scripts/philhealth/extract_lists.py (ruled-table parse of each PDF; every pre-merge row preserved in rows.csv beside this receipt). Each PDF title states the update date published as sourceUpdatedAt. The lists record no facility identifiers or coordinates: ids are derived (PH + sha1 of normalized name+municipality+province), coordinates are left null, and rows in different lists sharing that key merge into one facility with all its accreditation categories; keys duplicated within one list are ambiguous and never merge. Merged core fields come from the highest-priority list recording them (facility-class lists first, program lists last); SEC G/P maps to Government/Private. The Birthing Homes list (MCP_073126.pdf, linked by the index) returns the site's 404 page under both the July and September dated names and is recorded as unavailable at source.",
+      "retrievedAt": "2026-11-09T22:46:06Z",
+      "sha256": "9243a4b5e3e22339a80afdace70c23d9b990d184a721d3c148449d0fc691d9d4",
+      "sourceUrl": "https://www.philhealth.gov.ph/partners/providers/facilities/accredited/"
+    }
+  }
+}

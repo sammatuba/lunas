@@ -1,0 +1,36 @@
+{
+  "note": "Site-provided editorial facility profiles, joined to registry records by facilityId and rendered with attribution on detail pages. These are NOT registry data and never alter registry facts. Migrated 2026-11-11 from the former Payload facility-profiles collection (scripts/facility-profile-content.ts, deleted).",
+  "profiles": [
+    {
+      "facilityId": "DOH000000000005937",
+      "description": "Vicente Sotto Memorial Medical Center is a government medical center serving Cebu City and the wider Central Visayas region. The DOH registry records it as a Level 3 facility with 600 beds; the services and facilities listed here are maintained by this site.",
+      "facilities": ["24/7 emergency room", "On-site pharmacy", "Ambulance service"],
+      "services": [
+        "Emergency care",
+        "Outpatient consultations",
+        "Inpatient care",
+        "Surgery",
+        "Maternity and newborn care",
+        "Laboratory and diagnostic imaging"
+      ]
+    },
+    {
+      "facilityId": "DOH000000000034440",
+      "description": "The Baguio City Animal Bite Treatment Center is a local government facility in Baguio City providing post-exposure rabies prophylaxis. The DOH registry records it under the Cordillera Administrative Region; the services listed here are maintained by this site.",
+      "facilities": ["Walk-in consultations"],
+      "services": ["Anti-rabies vaccination", "Wound care and assessment"]
+    },
+    {
+      "facilityId": "DOH000000000000002",
+      "description": "Cebu City Medical Center is a city government hospital in Cebu City. The DOH registry records it as a Level 1 facility with 98 beds; the services and facilities listed here are maintained by this site.",
+      "facilities": ["24/7 emergency room", "On-site pharmacy"],
+      "services": [
+        "Emergency care",
+        "Outpatient consultations",
+        "Inpatient care",
+        "Maternity care",
+        "Laboratory services"
+      ]
+    }
+  ]
+}

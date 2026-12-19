@@ -1,0 +1,697 @@
+#!/usr/bin/env python3
+"""Extract the PhilHealth accredited-facility lists (CY 2026) into one CSV.
+
+Source: https://www.philhealth.gov.ph/partners/providers/facilities/accredited/
+Every list PDF linked from that index page is parsed (ruled-table extraction),
+validated, and merged into one row per facility so that a facility accredited
+under several packages (e.g. a hospital that is also an animal bite package
+provider and a YAKAP clinic) becomes one record carrying all its categories.
+
+Identity policy (documented for the receipt):
+- The PhilHealth lists record no facility identifiers, so a deterministic id
+  is derived from the normalized facility name + municipality + province
+  (PH + 10 hex chars of sha1). Rows in different lists that share that key are
+  the same facility and merge; rows within one list that share the key are
+  ambiguous (possible branches) and never merge with anything.
+- Core fields of a merged record come from the highest-priority list that
+  records them (priority: the facility-class lists first, program lists last).
+  Every parsed row (before merging) is preserved in rows.csv for review.
+- The Birthing Homes list (MCP_073126.pdf) is linked by the index page but
+  returns the site's 404 page (tried the September-dated name too); it is
+  recorded as unavailable at source, not skipped.
+
+Usage:
+    uv run --with pdfplumber python extract_lists.py \
+        --pdfs-dir <dir with the 26 PDFs> --out-dir <raw capture dir> [--scan]
+
+--scan prints every distinct section line (region/province headers) found so
+the vocabulary below can be verified against the source before a full run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import re
+import sys
+import unicodedata
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pdfplumber
+
+INDEX_URL = (
+    "https://www.philhealth.gov.ph/partners/providers/facilities/accredited/"
+)
+
+
+def norm_text(value: str) -> str:
+    """Uppercase, strip accents and punctuation, collapse whitespace."""
+    decomposed = unicodedata.normalize("NFKD", value or "")
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    cleaned = re.sub(r"[^A-Za-z0-9\s]", " ", stripped.upper())
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+# (slug, file, display class). List order = priority: the most facility-class
+# lists first, program/package lists last. The first list a facility appears
+# in (by this order) provides its facilityType label.
+LISTS = [
+    ("hospital", "HOSP_093026.pdf", "Hospital"),
+    ("dialysis", "FDC_093026.pdf", "Freestanding Dialysis Clinic"),
+    ("animal-bite", "ABPP_093026.pdf", "Animal Bite Package Provider"),
+    ("maternity", "MCC_093026.pdf", "Maternity Care Clinic"),
+    ("ambulatory-surgery", "ASC_093026.pdf", "Ambulatory Surgical Clinic"),
+    ("cancer-treatment", "CTF_093026.pdf", "Cancer Treatment Facility"),
+    ("hiv-treatment", "OHAT_093026.pdf", "HIV Treatment Hub"),
+    ("drug-rehab", "DATRC_093026.pdf", "Drug Abuse Treatment and Rehabilitation Center"),
+    ("tb-dots", "DOTS_093026.pdf", "TB-DOTS Center"),
+    ("covid-testing", "COVIDLAB_093026.pdf", "COVID-19 Testing Laboratory"),
+    ("dental", "DENTAL_093026.pdf", "Oral Health Benefit Package Provider"),
+    ("optometry", "OPTO_093026.pdf", "Optometry Benefit Package Provider"),
+    ("pelvic-ultrasound", "EMCB-PUTZ_093026.pdf", "Pelvic Ultrasound Provider"),
+    ("antenatal", "EMCB-ANTE_093026.pdf", "Antenatal Ultrasound Provider"),
+    ("transvaginal-ultrasound", "EMCB-TVU_093026.pdf", "Transvaginal Ultrasound Provider"),
+    ("postpartum", "EMCB-PPARTUM_093026.pdf", "Postpartum Ultrasound Provider"),
+    ("clinical-laboratory", "EMCB-LAB_093026.pdf", "Clinical Laboratory"),
+    ("cancer-screening", "CancerScreening.pdf", "Cancer Screening Test Provider"),
+    ("family-planning", "FP_093026.pdf", "Family Planning Provider"),
+    ("malaria", "OMP_093026.pdf", "Outpatient Malaria Package Provider"),
+    ("malnutrition", "SAM_093026.pdf", "Severe Acute Malnutrition Package Provider"),
+    ("community-isolation", "CIU_093026.pdf", "Community Isolation Unit"),
+    ("covid-home-care", "CHIBP_093026.pdf", "COVID-19 Home Isolation Benefit Package Provider"),
+    ("ambulance", "AMBU_093026.pdf", "Ambulance Service Provider"),
+    ("gamot", "GAMOT.pdf", "GAMOT Package Provider"),
+    ("yakap", "YAKAP.pdf", "YAKAP Clinic"),
+]
+LIST_PRIORITY = {slug: i for i, (slug, _, _) in enumerate(LISTS)}
+
+# PhilHealth region header -> the exact NHFR region string already published by
+# the registry (filter values must not fork). NHFR's own typos are preserved
+# verbatim on the right-hand side. NEGROS ISLAND REGION has no NHFR equivalent
+# in the current capture and is kept verbatim.
+REGION_MAP = {
+    "CORDILLERA ADMINISTRATIVE REGION": "CORDILLERA ADMINISTRA TIVE REGION (CAR)",
+    "NATIONAL CAPITAL REGION": "NATIONAL CAPITAL REGION (NCR)",
+    "NATIONAL CAPITAL REGION & RIZAL": "NATIONAL CAPITAL REGION (NCR)",
+    "ILOCOS REGION": "REGION I (ILOCOS REGION)",
+    "REGION I": "REGION I (ILOCOS REGION)",
+    "CAGAYAN VALLEY": "REGION II (CAGAYAN VALLEY)",
+    "REGION II": "REGION II (CAGAYAN VALLEY)",
+    "CENTRAL LUZON": "REGION III (CENTRAL LUZON)",
+    "REGION III": "REGION III (CENTRAL LUZON)",
+    "CALABARZON": "REGION IV-A (CALABAR ZON)",
+    "REGION IV-A": "REGION IV-A (CALABAR ZON)",
+    "MIMAROPA": "REGION IV-B (MIMAROPA)",
+    "REGION IV-B": "REGION IV-B (MIMAROPA)",
+    "BICOL REGION": "REGION V (BICOL REGION)",
+    "REGION V": "REGION V (BICOL REGION)",
+    "WESTERN VISAYAS": "REGION VI (WESTERN VISAYAS)",
+    "REGION VI": "REGION VI (WESTERN VISAYAS)",
+    "CENTRAL VISAYAS": "REGION VII (CENTRAL VISAYAS)",
+    "REGION VII": "REGION VII (CENTRAL VISAYAS)",
+    "EASTERN VISAYAS": "REGION VIII (EASTERN VISAYAS)",
+    "REGION VIII": "REGION VIII (EASTERN VISAYAS)",
+    "ZAMBOANGA PENINSULA": "REGION IX (ZAMBOANGA PENINSULA)",
+    "REGION IX": "REGION IX (ZAMBOANGA PENINSULA)",
+    "NORTHERN MINDANAO": "REGION X (NORTHERN MINDANAO)",
+    "REGION X": "REGION X (NORTHERN MINDANAO)",
+    "DAVAO REGION": "REGION XI (DAVAO REGION)",
+    "REGION XI": "REGION XI (DAVAO REGION)",
+    "SOCCSKSARGEN": "REGION XII (SOCCSKSARGEN)",
+    "REGION XII": "REGION XII (SOCCSKSARGEN)",
+    "CARAGA": "REGION XIII (CARAGA)",
+    "CARAGA REGION": "REGION XIII (CARAGA)",
+    "REGION XIII": "REGION XIII (CARAGA)",
+    "AUTONOMOUS REGION IN MUSLIM MINDANAO": "AUTONOMOUS REGION IN MUSLIM MINDANAO (ARMM)",
+    "BANGSAMORO AUTONOMOUS REGION IN MUSLIM MINDANAO": "AUTONOMOUS REGION IN MUSLIM MINDANAO (ARMM)",
+    "BANGSAMORO AUTONOMOUS REGION OF MUSLIM MINDANAO": "AUTONOMOUS REGION IN MUSLIM MINDANAO (ARMM)",
+    "NEGROS ISLAND REGION": "NEGROS ISLAND REGION",
+}
+REGION_LOOKUP = {norm_text(k): v for k, v in REGION_MAP.items()}
+
+# Province-header variants that need canonicalization beyond the generic
+# rules (strip 'PROVINCE OF '/' PROVINCE', treat '* CITY'/'CITY OF *' as
+# province-level city groupings).
+PROVINCE_CANON = {
+    "WESTERN SAMAR": "SAMAR",
+}
+
+# Province-level section headers: provinces, province-equivalent
+# highly-urbanized city groupings, and the NCR cities.
+PROVINCES = [
+    "ABRA", "AGUSAN DEL NORTE", "AGUSAN DEL SUR", "AKLAN", "ALBAY", "ANTIQUE",
+    "APAYAO", "AURORA", "BASILAN", "BATAAN", "BATANES", "BATANGAS", "BENGUET",
+    "BILIRAN",
+    "BOHOL", "BUKIDNON", "BULACAN", "CAGAYAN", "CAMARINES NORTE",
+    "CAMARINES SUR", "CAMIGUIN", "CAPIZ", "CATANDUANES", "CAVITE", "CEBU",
+    "COMPOSTELA VALLEY", "DAVAO DE ORO", "DAVAO DEL NORTE", "DAVAO DEL SUR",
+    "DAVAO OCCIDENTAL", "DAVAO ORIENTAL", "DINAGAT ISLANDS", "EASTERN SAMAR",
+    "GUIMARAS", "IFUGAO", "ILOCOS NORTE", "ILOCOS SUR", "ILOILO", "ISABELA",
+    "KALINGA", "LA UNION", "LAGUNA", "LANAO DEL NORTE", "LANAO DEL SUR",
+    "LEYTE", "MAGUINDANAO", "MAGUINDANAO DEL NORTE", "MAGUINDANAO DEL SUR",
+    "MARINDUQUE", "MASBATE", "MISAMIS OCCIDENTAL", "MISAMIS ORIENTAL",
+    "MOUNTAIN PROVINCE", "NEGROS OCCIDENTAL", "NEGROS ORIENTAL",
+    "NORTHERN SAMAR", "NUEVA ECIJA", "NUEVA VIZCAYA", "OCCIDENTAL MINDORO",
+    "ORIENTAL MINDORO", "PALAWAN", "PAMPANGA", "PANGASINAN", "QUEZON",
+    "QUIRINO", "RIZAL", "ROMBLON", "SAMAR", "SARANGANI", "SIQUIJOR",
+    "SORSOGON", "SOUTH COTABATO", "SOUTHERN LEYTE", "SULTAN KUDARAT", "SULU",
+    "SURIGAO DEL NORTE", "SURIGAO DEL SUR", "TARLAC", "TAWI-TAWI", "ZAMBALES",
+    "ZAMBOANGA DEL NORTE", "ZAMBOANGA DEL SIBUGAY", "ZAMBOANGA DEL SUR",
+    "ZAMBOANGA SIBUGAY",
+    "NORTH COTABATO", "COTABATO", "SHARIFF KABUNSUAN",
+    # province-equivalent HUC groupings
+    "BAGUIO CITY", "CEBU CITY", "DAVAO CITY", "ILOILO CITY", "ZAMBOANGA CITY",
+    "CAGAYAN DE ORO CITY", "GENERAL SANTOS CITY", "BUTUAN CITY",
+    "ILIGAN CITY", "LEGAZPI CITY", "TACLOBAN CITY",
+    # NCR cities (second-level grouping in the NCR section)
+    "CALOOCAN CITY", "LAS PINAS CITY", "MAKATI CITY", "MALABON CITY",
+    "MANDALUYONG CITY", "MANILA", "MANILA CITY", "MARIKINA CITY",
+    "MUNTINLUPA CITY", "NAVOTAS CITY", "PARANAQUE CITY", "PASAY CITY",
+    "PASIG CITY", "QUEZON CITY", "SAN JUAN CITY", "TAGUIG CITY",
+    "VALENZUELA CITY", "PATEROS",
+]
+PROVINCE_LOOKUP = {norm_text(p) for p in PROVINCES}
+
+DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{4}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+ROW_NUM_RE = re.compile(r"^\d{1,5}$")
+
+# Column-header label -> logical column (header text repeats on every page).
+HEADER_ALIASES = {
+    "NAME OF HEALTH FACILITY": "name",
+    "BEDS": "beds",
+    "CAT": "cat",
+    "TEL_NO": "phone",
+    "EMAIL": "email",
+    "STREET": "street",
+    "MUNICIPALITY": "municipality",
+    "EXPIRE DATE": "expire",
+    "SEC": "sec",
+}
+
+
+def join_email_cell(raw: str) -> str:
+    """Reassemble the email cell: '/' and whitespace separate addresses, and
+    long addresses wrap mid-token (PhilHealth renders the continuation with a
+    space or newline). Walk the tokens, concatenating fragments until each
+    becomes a complete address; completed addresses join with '; '."""
+    tokens = re.sub(r"[/;,]+", " ", (raw or "")).split()
+    if not tokens:
+        return ""
+    addresses: list[str] = []
+    buffer = ""
+    for token in tokens:
+        candidate = buffer + token if buffer else token
+        if EMAIL_RE.match(candidate) and "@" in token:
+            addresses.append(candidate)
+            buffer = ""
+        elif "@" in token or not buffer:
+            buffer = candidate if buffer or "@" in token else token
+            if EMAIL_RE.match(buffer):
+                addresses.append(buffer)
+                buffer = ""
+        else:
+            buffer = candidate
+    if buffer:
+        addresses.append(re.sub(r"\s+", "", buffer))
+    return "; ".join(addresses)
+
+
+def join_text_cell(raw: str) -> str:
+    return re.sub(r"\s+", " ", (raw or "").replace("\n", " ")).strip()
+
+
+@dataclass
+class ParsedRow:
+    list_slug: str
+    list_file: str
+    region_raw: str
+    province_raw: str
+    name: str
+    beds: str
+    cat: str
+    phone: str
+    email: str
+    street: str
+    municipality: str
+    expire: str
+    sec: str
+    row_number: str
+    updated_at: str
+
+    @property
+    def ownership(self) -> str:
+        return {"G": "Government", "P": "Private"}.get(self.sec.strip().upper(), "")
+
+    @property
+    def identity_key(self) -> str:
+        return "|".join(
+            (
+                norm_text(self.name),
+                norm_text(self.municipality),
+                norm_text(self.province_raw),
+            )
+        )
+
+
+def classify_section(label: str) -> tuple[str, str] | None:
+    """Return ('region', canonical) or ('province', verbatim) for a section
+    line, or None when the vocabulary does not recognize it."""
+    key = norm_text(label)
+    if key in REGION_LOOKUP:
+        return ("region", REGION_LOOKUP[key])
+    if key in PROVINCE_CANON:
+        return ("province", PROVINCE_CANON[key])
+    if key.endswith(" CITY") or key.startswith("CITY OF "):
+        return ("province", label)
+    if key.startswith("PROVINCE OF "):
+        return ("province", label[len("PROVINCE OF "):].strip())
+    if key.endswith(" PROVINCE"):
+        return ("province", label[: -len(" PROVINCE")].strip())
+    if key in PROVINCE_LOOKUP:
+        return ("province", label)
+    return None
+
+
+def parse_pdf(path: Path, slug: str) -> tuple[list[ParsedRow], dict]:
+    """Parse one list PDF into rows plus a diagnostics dict."""
+    rows: list[ParsedRow] = []
+    diag = {
+        "file": path.name,
+        "slug": slug,
+        "pages": 0,
+        "unmatched_sections": Counter(),
+        "bad_emails": [],
+        "bad_sec": [],
+        "missing_muni": [],
+        "bad_dates": [],
+        "skipped_rows": [],
+        "attached_continuations": 0,
+        "updated_at": "",
+    }
+    region = ""
+    province = ""
+    last_row: ParsedRow | None = None
+    with pdfplumber.open(path) as pdf:
+        diag["pages"] = len(pdf.pages)
+        for page in pdf.pages:
+            text = page.extract_text() or ""
+            if not diag["updated_at"]:
+                match = re.search(r"Updated as of (\w+ \d{1,2}, \d{4})", text)
+                if match:
+                    parsed = datetime.strptime(match.group(1), "%B %d, %Y")
+                    diag["updated_at"] = (
+                        parsed.strftime("%Y-%m-%dT00:00:00Z")
+                    )
+            for table in page.find_tables():
+                cells_rows = table.extract()
+                header_map = _header_map(cells_rows)
+                for values in cells_rows:
+                    cells = [(c or "").strip() for c in values]
+                    nonempty = [c for c in cells if c]
+                    if not nonempty or _is_header_row(cells):
+                        continue
+                    if header_map is None:
+                        diag["skipped_rows"].append(
+                            f"{path.name}: no header map, row skipped: {nonempty[:2]!r}"
+                        )
+                        continue
+
+                    def cell(logical: str) -> str:
+                        idx = header_map.get(logical)
+                        if idx is None or idx >= len(cells):
+                            return ""
+                        return cells[idx]
+
+                    # section line: a single nonempty cell that is not a data
+                    # value column (regions/provinces span the row)
+                    is_data_row = any(
+                        cell(logical)
+                        for logical in ("name", "expire", "sec", "phone", "email")
+                    )
+                    if not is_data_row and len(nonempty) == 1:
+                        label = re.sub(r"\s+", " ", nonempty[0]).strip()
+                        classified = classify_section(label)
+                        if classified is not None:
+                            kind, value = classified
+                            if kind == "region":
+                                region = value
+                                province = ""
+                            elif value:
+                                province = value
+                            continue
+                        # a one-cell row that is not a section header: either
+                        # a cell continuation the table splitter orphaned, or
+                        # a section header that swallowed a neighboring
+                        # fragment across a page break — decide per line
+                        handled = False
+                        for line in nonempty[0].split("\n"):
+                            line = line.strip()
+                            if not line:
+                                continue
+                            classified = classify_section(line)
+                            if classified is not None:
+                                kind, value = classified
+                                if kind == "region":
+                                    region = value
+                                    province = ""
+                                elif value:
+                                    province = value
+                                handled = True
+                                continue
+                            if line.endswith(",") and last_row is not None:
+                                current = last_row.street
+                                if current.endswith(","):
+                                    last_row.street = f"{line} {current}".strip()
+                                else:
+                                    last_row.street = f"{current} {line}".strip()
+                                diag["attached_continuations"] += 1
+                                handled = True
+                                continue
+                            diag["unmatched_sections"][line] += 1
+                        if handled:
+                            continue
+                        diag["unmatched_sections"][label] += 1
+                        continue
+                    if not is_data_row:
+                        for value in nonempty:
+                            diag["unmatched_sections"][value[:60]] += 1
+                        continue
+
+                    name_idx = header_map.get("name")
+                    row_number = ""
+                    if name_idx and name_idx > 0:
+                        candidate = cells[name_idx - 1]
+                        if ROW_NUM_RE.match(candidate):
+                            row_number = candidate
+                    row = ParsedRow(
+                        list_slug=slug,
+                        list_file=path.name,
+                        region_raw=region,
+                        province_raw=province,
+                        name=join_text_cell(cell("name")),
+                        beds=join_text_cell(cell("beds")),
+                        cat=join_text_cell(cell("cat")),
+                        phone=join_text_cell(cell("phone")),
+                        email=join_email_cell(cell("email")),
+                        street=join_text_cell(cell("street")),
+                        municipality=join_text_cell(cell("municipality")),
+                        expire=join_text_cell(cell("expire")),
+                        sec=join_text_cell(cell("sec")),
+                        row_number=row_number,
+                        updated_at=diag["updated_at"],
+                    )
+                    if not row.name:
+                        diag["skipped_rows"].append(
+                            f"{path.name}: empty name, cells: {nonempty[:3]!r}"
+                        )
+                        continue
+                    rows.append(row)
+                    last_row = row
+                    tag = f"{path.name}#{row.row_number or len(rows)}"
+                    if row.email and ";" not in row.email and not EMAIL_RE.match(row.email):
+                        diag["bad_emails"].append(f"{tag}: {row.email!r}")
+                    if "sec" in header_map and row.sec.strip().upper() not in ("G", "P"):
+                        diag["bad_sec"].append(f"{tag}: {row.sec!r}")
+                    if not row.municipality:
+                        diag["missing_muni"].append(f"{tag}: {row.name!r}")
+                    if "expire" in header_map and not DATE_RE.match(row.expire):
+                        diag["bad_dates"].append(f"{tag}: {row.expire!r}")
+    return rows, diag
+
+
+def _is_header_row(cells: list[str]) -> bool:
+    return any("NAME OF HEALTH FACILITY" in c for c in cells)
+
+
+def _header_map(cells_rows: list[list[str | None]]) -> dict[str, int] | None:
+    for cells in cells_rows:
+        if _is_header_row([(c or "").strip() for c in cells]):
+            mapping: dict[str, int] = {}
+            for idx, raw in enumerate(cells):
+                label = re.sub(r"\s+", " ", (raw or "").strip()).upper()
+                if label in HEADER_ALIASES:
+                    mapping[HEADER_ALIASES[label]] = idx
+            if "name" in mapping:
+                return mapping
+    return None
+
+
+def facility_id(key: str) -> str:
+    return "PH" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:10].upper()
+
+
+def _iso_date(value: str) -> str:
+    try:
+        return datetime.strptime(value, "%m/%d/%Y").strftime("%Y-%m-%d")
+    except ValueError:
+        return ""
+
+
+def _record(primary: ParsedRow, rows: list[ParsedRow], suffix: str) -> dict:
+    """Build one output record; per-category facts accumulate from all rows."""
+    ordered = sorted(rows, key=lambda r: LIST_PRIORITY[r.list_slug])
+    slugs = sorted({r.list_slug for r in rows}, key=lambda s: LIST_PRIORITY[s])
+    expiries: dict[str, str] = {}
+    for row in rows:
+        iso = _iso_date(row.expire)
+        if iso and (row.list_slug not in expiries or iso < expiries[row.list_slug]):
+            expiries[row.list_slug] = iso
+    accreditations = "; ".join(
+        f"{slug} {expiries[slug]}" for slug in slugs if slug in expiries
+    )
+    beds = next((r.beds for r in ordered if r.beds.isdigit()), "")
+    cat = next((r.cat for r in ordered if r.cat), "")
+    return {
+        "facilityId": facility_id(primary.identity_key) + suffix,
+        "name": primary.name,
+        "facilityType": next(
+            (cls for slug, _, cls in LISTS if slug in slugs),
+            "",
+        ),
+        "ownership": next((r.ownership for r in ordered if r.ownership), ""),
+        "region": next((r.region_raw for r in ordered if r.region_raw), ""),
+        "province": next((r.province_raw for r in ordered if r.province_raw), ""),
+        "cityMunicipality": next(
+            (r.municipality for r in ordered if r.municipality), ""
+        ),
+        "barangay": "",
+        "address": next((r.street for r in ordered if r.street), ""),
+        "latitude": "",
+        "longitude": "",
+        "phone": next((r.phone for r in ordered if r.phone), ""),
+        "sourceUpdatedAt": next(
+            (r.updated_at for r in ordered if r.updated_at), ""
+        ),
+        "email": next((r.email for r in ordered if r.email), ""),
+        "serviceCapability": cat,
+        "bedCapacity": beds,
+        "categories": "|".join(slugs),
+        "accreditationExpiries": accreditations,
+    }
+
+
+def merge_rows(all_rows: list[ParsedRow]) -> tuple[list[dict], dict]:
+    """Merge parsed rows into one record per facility identity.
+
+    Ambiguity rule: within a single list, two rows sharing an identity key
+    (possible branches) make the key ambiguous; ambiguous keys never merge
+    across lists — every row stays its own facility with a row-scoped id.
+    """
+    by_key: dict[str, list[ParsedRow]] = defaultdict(list)
+    per_list_counts: dict[str, Counter] = defaultdict(Counter)
+    for row in all_rows:
+        by_key[row.identity_key].append(row)
+        per_list_counts[row.identity_key][row.list_slug] += 1
+    ambiguous = {
+        key
+        for key, counts in per_list_counts.items()
+        if any(count > 1 for count in counts.values())
+    }
+
+    merged: list[dict] = []
+    suffix_counter: Counter = Counter()
+    for key, rows in by_key.items():
+        rows.sort(key=lambda r: (LIST_PRIORITY[r.list_slug], r.row_number))
+        if key in ambiguous:
+            for row in rows:
+                suffix_counter[key] += 1
+                merged.append(_record(row, [row], f"-{suffix_counter[key]}"))
+            continue
+        merged.append(_record(rows[0], rows, ""))
+    merged.sort(key=lambda record: record["facilityId"])
+    stats = {
+        "parsedRows": len(all_rows),
+        "mergedFacilities": len(merged),
+        "ambiguousKeys": len(ambiguous),
+    }
+    return merged, stats
+
+
+def write_receipt(
+    out_dir: Path, pdf_files: list[Path], notes: str, missing: list[str]
+) -> None:
+    """Receipt covers the captured PDFs and the derived all.csv (sha256)."""
+
+    def digest(path: Path) -> dict:
+        data = path.read_bytes()
+        return {
+            "path": path.name,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data),
+        }
+
+    files = sorted((digest(p) for p in pdf_files), key=lambda e: e["path"])
+    files.append(digest(out_dir / "all.csv"))
+    combined = hashlib.sha256()
+    for entry in sorted(f["sha256"] for f in files):
+        combined.update(bytes.fromhex(entry))
+    receipt = {
+        "sourceId": "philhealth-accredited-2026-11",
+        "sourceUrl": INDEX_URL,
+        "retrievedAt": datetime.now(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z"),
+        "sha256": combined.hexdigest(),
+        "files": files,
+        "license": (
+            "Official PhilHealth publication (public government information); "
+            "no explicit license statement on the source page — republished "
+            "with attribution and source links on the provenance page"
+        ),
+        "notes": notes,
+    }
+    (out_dir / "receipt.json").write_text(
+        json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    if missing:
+        (out_dir / "missing-at-source.txt").write_text(
+            "\n".join(missing) + "\n", encoding="utf-8"
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pdfs-dir", required=True, type=Path)
+    parser.add_argument("--out-dir", required=True, type=Path)
+    parser.add_argument("--scan", action="store_true")
+    args = parser.parse_args()
+
+    all_rows: list[ParsedRow] = []
+    all_diag: list[dict] = []
+    missing: list[str] = []
+    captured: list[Path] = []
+    for slug, filename, _ in LISTS:
+        path = args.pdfs_dir / filename
+        if not path.is_file():
+            missing.append(f"{filename} ({slug}) — not captured")
+            print(f"MISSING  {filename}", file=sys.stderr)
+            continue
+        rows, diag = parse_pdf(path, slug)
+        all_rows.extend(rows)
+        all_diag.append(diag)
+        captured.append(path)
+        print(
+            f"{slug:<24} {len(rows):>5} rows  "
+            f"unmatched-sections: {sum(diag['unmatched_sections'].values())}  "
+            f"attached: {diag['attached_continuations']}  "
+            f"bad-email: {len(diag['bad_emails'])}  "
+            f"bad-sec: {len(diag['bad_sec'])}  "
+            f"no-muni: {len(diag['missing_muni'])}  "
+            f"bad-date: {len(diag['bad_dates'])}  "
+            f"skipped: {len(diag['skipped_rows'])}",
+            file=sys.stderr,
+        )
+
+    if args.scan:
+        sections: Counter = Counter()
+        for diag in all_diag:
+            sections.update(diag["unmatched_sections"])
+        for label, count in sorted(sections.items()):
+            print(f"{count:>4}  {label}")
+        return 0
+
+    for diag in all_diag:
+        for label, count in diag["unmatched_sections"].items():
+            print(f"UNMATCHED SECTION {diag['file']}: {label!r} x{count}", file=sys.stderr)
+        for bad in diag["bad_emails"][:5]:
+            print(f"BAD EMAIL {bad}", file=sys.stderr)
+        for bad in diag["bad_sec"][:5]:
+            print(f"BAD SEC {bad}", file=sys.stderr)
+        for bad in diag["bad_dates"][:5]:
+            print(f"BAD DATE {bad}", file=sys.stderr)
+        for bad in diag["skipped_rows"][:5]:
+            print(f"SKIPPED {bad}", file=sys.stderr)
+        if diag["missing_muni"]:
+            print(
+                f"NO MUNI {diag['file']}: {len(diag['missing_muni'])} rows; "
+                f"first: {diag['missing_muni'][:3]}",
+                file=sys.stderr,
+            )
+
+    merged, stats = merge_rows(all_rows)
+    print(
+        f"parsed={stats['parsedRows']} merged={stats['mergedFacilities']} "
+        f"ambiguous={stats['ambiguousKeys']}",
+        file=sys.stderr,
+    )
+
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    fields = [
+        "facilityId", "name", "facilityType", "ownership", "region",
+        "province", "cityMunicipality", "barangay", "address", "latitude",
+        "longitude", "phone", "sourceUpdatedAt", "email",
+        "serviceCapability", "bedCapacity", "categories",
+        "accreditationExpiries",
+    ]
+    with (args.out_dir / "all.csv").open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(merged)
+
+    row_fields = [
+        "list_slug", "list_file", "region_raw", "province_raw", "row_number",
+        "name", "beds", "cat", "phone", "email", "street", "municipality",
+        "expire", "sec", "updated_at",
+    ]
+    with (args.out_dir / "rows.csv").open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=row_fields, lineterminator="\n")
+        writer.writeheader()
+        for row in sorted(
+            all_rows,
+            key=lambda r: (r.list_slug, r.region_raw, r.province_raw, r.row_number),
+        ):
+            writer.writerow({name: getattr(row, name) for name in row_fields})
+
+    notes = (
+        "PhilHealth accredited-facility lists for CY 2026, one PDF per "
+        "accreditation package, linked from the index page. Captured files are "
+        "the 26 PDFs listed below plus the derived all.csv produced by "
+        "apps/health-facility-finder/scripts/philhealth/extract_lists.py "
+        "(ruled-table parse of each PDF; every pre-merge row preserved in "
+        "rows.csv beside this receipt). Each PDF title states the update date "
+        "published as sourceUpdatedAt. The lists record no facility "
+        "identifiers or coordinates: ids are derived (PH + sha1 of normalized "
+        "name+municipality+province), coordinates are left null, and rows in "
+        "different lists sharing that key merge into one facility with all "
+        "its accreditation categories; keys duplicated within one list are "
+        "ambiguous and never merge. Merged core fields come from the "
+        "highest-priority list recording them (facility-class lists first, "
+        "program lists last); SEC G/P maps to Government/Private. The Birthing "
+        "Homes list (MCP_073126.pdf, linked by the index) returns the site's "
+        "404 page under both the July and September dated names and is "
+        "recorded as unavailable at source."
+    )
+    write_receipt(args.out_dir, captured, notes, missing)
+    print(f"wrote {args.out_dir / 'all.csv'}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

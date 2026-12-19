@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lunas-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "routes": [
+    {
+      "pattern": "lunas.sammatuba.com/mcp*",
+      "zone_name": "sammatuba.com"
+    },
+    {
+      "pattern": "lunas.sammatuba.com/.well-known/mcp/*",
+      "zone_name": "sammatuba.com"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "SITE_URL": "https://lunas.sammatuba.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "REGISTRY",
+      "database_name": "hff-registry",
+      "database_id": "31867706-bee9-460d-94e6-d31e9e785e1a"
+    }
+  ]
+}

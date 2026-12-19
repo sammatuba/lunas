@@ -1,0 +1,3 @@
+Facility_C,Facility_N,Health_Fac,Ownership,Region_Nam,Province_N,City_Munic,Barangay_N,Street_Nam,Landline_N,Email_Addr,Official_W,Service_Ca,Bed_Capaci,precision_,latitude,longitude
+HFF-101,Baguio City Animal Bite Treatment Center,Animal Bite Treatment Center,Government,Cordillera Administrative Region (CAR),Benguet,Baguio,New Lucban,Naguilian Road,(074) 123 4567,abtc@baguio.example,,,0,High,16.4203,120.5965
+HFF-102,San Pablo Animal Bite Center,Animal Bite Treatment Center,Private,Calabarzon,Laguna,San Pablo City,Del Remedio,Rizal Avenue,,spabtc@sanpablo.example,https://sanpablo.example,N/A,0,Low,14.0667,121.3167

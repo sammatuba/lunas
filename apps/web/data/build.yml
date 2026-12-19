@@ -1,0 +1,23 @@
+schemaVersion: 1
+mapping: source-mapping.yml
+outputDir: .local/artifacts-lunas
+artifacts:
+  parquet: facilities.parquet
+  json: facilities.json
+  geojson: facilities.geojson
+  qualityReport: quality-report.json
+  manifest: manifest.json
+  rejectedRows: rejected-rows.csv
+sources:
+  - sourceId: nhfr-hospital
+    receiptPath: ../../../.local/raw/nhfr/receipts/nhfr-hospital.json
+    csvPath: ../../../.local/raw/nhfr/hospital/all.csv
+  - sourceId: nhfr-abtc
+    receiptPath: ../../../.local/raw/nhfr/receipts/nhfr-abtc.json
+    csvPath: ../../../.local/raw/nhfr/animal-bite-treatment-center/all.csv
+  - sourceId: nhfr-animal-bite-center
+    receiptPath: ../../../.local/raw/nhfr/receipts/nhfr-animal-bite-center.json
+    csvPath: ../../../.local/raw/nhfr/animal-bite-center/all.csv
+  - sourceId: philhealth-accredited-2026-11
+    receiptPath: ../../../.local/raw/philhealth-accredited-2026-11/receipt.json
+    csvPath: ../../../.local/raw/philhealth-accredited-2026-11/all.csv

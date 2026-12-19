@@ -1,0 +1,24 @@
+{
+  "name": "@lunas/mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lunas remote MCP server — Streamable HTTP JSON-RPC over Cloudflare Workers + D1",
+  "type": "module",
+  "scripts": {
+    "build:seed": "node scripts/build-d1-dump.mjs",
+    "seed": "node scripts/build-d1-dump.mjs && wrangler d1 execute lunas-registry --local --file seed.sql --config wrangler.jsonc --persist-to ../../.wrangler/lunas-state",
+    "seed:remote": "node scripts/build-d1-dump.mjs && wrangler d1 execute hff-registry --remote --file seed.sql --config wrangler.jsonc",
+    "dev": "wrangler dev --config wrangler.jsonc --port 8790 --persist-to ../../.wrangler/lunas-state",
+    "cf:deploy": "wrangler deploy --config wrangler.jsonc",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "wrangler": "^4.160.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261109.1",
+    "typescript": "5.9.3",
+    "vitest": "4.0.18"
+  }
+}

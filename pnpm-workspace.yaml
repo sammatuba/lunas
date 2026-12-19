@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+
+allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+  workerd: true
+
+minimumReleaseAgeExclude:
+  - '@maplibre/maplibre-gl-style-spec@26.3.0'
+  - maplibre-gl@6.6.0
+  - miniflare@5.20261110.1-beta
+  - wrangler@4.160.1
