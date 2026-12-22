@@ -1,8 +1,8 @@
 {
- "builtAt": "2026-12-22T12:12:40Z",
- "indexVersion": "0b7ed1e850ad",
+ "builtAt": "2026-12-22T14:06:17Z",
+ "indexVersion": "681bce5fd3c7",
  "totals": {
-  "facilities": 14746,
+  "facilities": 15194,
   "withCoordinates": 1406,
   "categories": 26,
   "regions": 20
@@ -11,12 +11,12 @@
   {
    "slug": "hospitals",
    "label": "Hospitals",
-   "count": 2556,
+   "count": 2513,
    "categories": [
     {
      "slug": "hospital",
      "label": "Hospital",
-     "count": 2556
+     "count": 2513
     }
    ]
   },
@@ -40,17 +40,17 @@
   {
    "slug": "everyday",
    "label": "Everyday care",
-   "count": 7068,
+   "count": 7620,
    "categories": [
     {
      "slug": "yakap",
      "label": "YAKAP primary care",
-     "count": 4138
+     "count": 4300
     },
     {
      "slug": "gamot",
      "label": "GAMOT medicine",
-     "count": 3483
+     "count": 3951
     },
     {
      "slug": "dental",
@@ -191,7 +191,7 @@
  "regions": [
   {
    "region": "AUTONOMOUS REGION IN MUSLIM MINDANAO (ARMM)",
-   "count": 380
+   "count": 386
   },
   {
    "region": "CORDILLERA ADMINISTRA TIVE REGION (CAR)",
@@ -199,23 +199,23 @@
   },
   {
    "region": "CORDILLERA ADMINISTRATIVE REGION (CAR)",
-   "count": 384
+   "count": 389
   },
   {
    "region": "NATIONAL CAPITAL REGION (NCR)",
-   "count": 2352
+   "count": 2439
   },
   {
    "region": "REGION I (ILOCOS REGION)",
-   "count": 663
+   "count": 674
   },
   {
    "region": "REGION II (CAGAYAN VALLEY)",
-   "count": 544
+   "count": 556
   },
   {
    "region": "REGION III (CENTRAL LUZON)",
-   "count": 1924
+   "count": 1977
   },
   {
    "region": "REGION IV-A (CALABAR ZON)",
@@ -223,39 +223,39 @@
   },
   {
    "region": "REGION IV-A (CALABARZON)",
-   "count": 1314
+   "count": 1338
   },
   {
    "region": "REGION IV-B (MIMAROPA)",
-   "count": 692
+   "count": 730
   },
   {
    "region": "REGION IX (ZAMBOANGA PENINSULA)",
-   "count": 481
+   "count": 493
   },
   {
    "region": "REGION V (BICOL REGION)",
-   "count": 686
+   "count": 697
   },
   {
    "region": "REGION VI (WESTERN VISAYAS)",
-   "count": 877
+   "count": 945
   },
   {
    "region": "REGION VII (CENTRAL VISAYAS)",
-   "count": 971
+   "count": 1000
   },
   {
    "region": "REGION VIII (EASTERN VISAYAS)",
-   "count": 799
+   "count": 820
   },
   {
    "region": "REGION X (NORTHERN MINDANAO)",
-   "count": 736
+   "count": 744
   },
   {
    "region": "REGION XI (DAVAO REGION)",
-   "count": 626
+   "count": 656
   },
   {
    "region": "REGION XII (SOCCSKSA RGEN)",
@@ -263,11 +263,11 @@
   },
   {
    "region": "REGION XII (SOCCSKSARGEN)",
-   "count": 543
+   "count": 573
   },
   {
    "region": "REGION XIII (CARAGA)",
-   "count": 439
+   "count": 442
   }
  ]
 }

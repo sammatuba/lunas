@@ -1,6 +1,6 @@
 # Lunas
 
-**Lunas** (`https://lunas.sammatuba.com`) is an open, provenance-backed Philippine health facility directory and remote **Model Context Protocol (MCP)** server covering **14,700+ facilities** across **26 care categories** — hospitals, animal bite treatment centers, dialysis, maternity, TB-DOTS, YAKAP primary care, GAMOT pharmacies, clinical laboratories, and more.
+**Lunas** (`https://lunas.sammatuba.com`) is an open, provenance-backed Philippine health facility directory and remote **Model Context Protocol (MCP)** server covering **15,100+ facilities** across **26 care categories** — hospitals, animal bite treatment centers, dialysis, maternity, TB-DOTS, YAKAP primary care, GAMOT pharmacies, clinical laboratories, and more.
 
 Every record mirrors official Philippine **DOH National Health Facility Registry (NHFR)** and **PhilHealth** accredited-facility lists, backed by SHA-256 capture receipts. Where both record the same facility, DOH values lead, PhilHealth fills the blanks, and differing values stay visible.
 

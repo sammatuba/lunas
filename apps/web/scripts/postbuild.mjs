@@ -300,7 +300,7 @@ writeFileSync(
       title: 'Lunas — Philippine Health Facility Directory',
       version: '1.0.0',
       description:
-        'Public, read-only MCP reference server querying 14,700+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-accredited health facilities across 26 care categories.',
+        'Public, read-only MCP reference server querying 15,100+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-accredited health facilities across 26 care categories.',
       homepageUrl: `${SITE_URL}/`,
       documentationUrl: `${SITE_URL}/mcp-server`,
       provenanceUrl: `${SITE_URL}/about`,

@@ -7,7 +7,7 @@ const MCP_TOOLS = [
   {
     name: 'search_facilities',
     summary:
-      'Search 14,700+ Philippine facilities by free text, care category, alias-aware region (e.g. NCR, Metro Manila, CALABARZON), province, city/municipality, ownership, or hospital level.',
+      'Search 15,100+ Philippine facilities by free text, care category, alias-aware region (e.g. NCR, Metro Manila, CALABARZON), province, city/municipality, ownership, or hospital level.',
   },
   {
     name: 'get_facility',
@@ -200,7 +200,7 @@ export function generateMetadata(): Metadata {
   return {
     title: 'MCP Server',
     description:
-      'Connect ChatGPT, Claude, Gemini, or any MCP client to Lunas (https://lunas.sammatuba.com/mcp) to search 14,700+ official Philippine DOH NHFR and PhilHealth health facilities.',
+      'Connect ChatGPT, Claude, Gemini, or any MCP client to Lunas (https://lunas.sammatuba.com/mcp) to search 15,100+ official Philippine DOH NHFR and PhilHealth health facilities.',
     alternates: {
       canonical: '/mcp-server',
     },

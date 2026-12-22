@@ -47,6 +47,7 @@ const CORS_HEADERS: Record<string, string> = {
 const SERVER_INSTRUCTIONS =
   'Lunas queries official Philippine DOH National Health Facility Registry (NHFR) and PhilHealth accredited-facility records verbatim. ' +
   'Where both record the same facility, its fields hold the DOH values and secondaryRecord holds what PhilHealth lists; secondaryRecord.filledFields names the fields DOH leaves blank and PhilHealth supplies. Mention it when the two disagree. ' +
+  'accreditationExpiries holds the validity dates PhilHealth recorded; when one has passed, say it may have been renewed since this snapshot. ' +
   'Always cite the canonical facilityUrl (https://lunas.sammatuba.com/facilities/{facilityId}) when referencing a facility. ' +
   'Never invent operating hours, coordinates, or current accreditation guarantees beyond the captured snapshot; remind users to confirm details directly with the facility. ' +
   'Call list_categories to inspect valid category slugs, and pass common region names (e.g. NCR, Metro Manila, CALABARZON, Central Visayas, Davao) — Lunas normalizes regional aliases automatically.'
@@ -122,7 +123,7 @@ export const TOOLS = [
     name: 'search_facilities',
     title: 'Search Philippine Health Facilities',
     description:
-      'Search 14,700+ official Philippine health facilities (DOH NHFR hospitals, animal bite treatment centers, and 26 PhilHealth-accredited care categories). Supports multi-word free text plus optional filters for category, region (aliases like NCR, Metro Manila, CALABARZON, Cebu/Region 7 supported), province, city/municipality, ownership, and hospital service capability. Returns registry records with canonical Lunas citation URLs.',
+      'Search 15,100+ official Philippine health facilities (DOH NHFR hospitals, animal bite treatment centers, and 26 PhilHealth-accredited care categories). Supports multi-word free text plus optional filters for category, region (aliases like NCR, Metro Manila, CALABARZON, Cebu/Region 7 supported), province, city/municipality, ownership, and hospital service capability. Returns registry records with canonical Lunas citation URLs.',
     annotations: {
       title: 'Search Philippine Health Facilities',
       ...READ_ONLY_ANNOTATIONS,

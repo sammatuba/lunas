@@ -109,7 +109,7 @@ sources:
   # `categories`/`accreditationExpiries` carry the per-package accreditation
   # facts as extra columns. Region headers are mapped to the correctly spelled
   # NHFR region names by the extractor so one filter dimension serves both.
-  philhealth-accredited-2026-11:
+  philhealth-accredited:
     columns:
       facilityId: facilityId
       name: name

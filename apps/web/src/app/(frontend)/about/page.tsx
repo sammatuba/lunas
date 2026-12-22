@@ -21,7 +21,7 @@ const SOURCE_LABELS: Record<string, string> = {
   'nhfr-animal-bite-center': 'Animal bite centers (name-variant keyword filter)',
   'nhfr-abtc': 'Animal bite treatment centers (facility-type filter)',
   'nhfr-hospital': 'Hospitals (nationwide hospital layer)',
-  'philhealth-accredited-2026-11': 'PhilHealth accredited facilities (26 list PDFs)',
+  'philhealth-accredited': 'PhilHealth accredited facilities (26 list PDFs)',
 }
 
 const ROW_COUNT_LABELS: Array<{ key: string; label: string }> = [

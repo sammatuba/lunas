@@ -207,3 +207,11 @@ Entry format (one `##` block per learning):
 - Resolution: `extract_lists.py` reads split and overflow tables by their own headers and writes nothing unless rows run 1..N with a region and province.
 - Guardrail: check — apps/web/scripts/philhealth/test_extract_lists.py
 - Status: automated
+
+## L-035: Compare a new capture's ids before publishing it
+- Date: 2026-12-22
+- Symptom: PhilHealth's December YAKAP and GAMOT lists print "LAS PIÃ‘AS" for "LAS PIÑAS", so every facility with an Ñ got a new id.
+- Root cause: The source double-encoded its text, and ids derive from names and cities; the files were also replaced in place under the same names.
+- Resolution: `extract_lists.py` decodes exactly the known forms back and stops on any other broken character; `capture_lists.py` compares content, not file names.
+- Guardrail: check — apps/web/scripts/philhealth/test_extract_lists.py
+- Status: automated

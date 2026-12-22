@@ -710,7 +710,7 @@ test.describe('provenance and privacy', () => {
       'nhfr-hospital',
       'nhfr-abtc',
       'nhfr-animal-bite-center',
-      'philhealth-accredited-2026-11',
+      'philhealth-accredited',
     ]) {
       await expect(page.getByText(sourceId, { exact: true }).first()).toBeVisible()
     }

@@ -295,7 +295,8 @@ export default async function FacilityDetailPage({ params }: Args) {
               </ul>
               <p className="mt-2 text-xs text-muted-foreground">
                 Categories and validity dates are recorded in the official PhilHealth accredited
-                facility lists; renewals after the captured snapshot are not reflected here.
+                facility lists. A date that has passed may have been renewed since our copy; confirm
+                with the facility.
               </p>
             </div>
           ) : null}
