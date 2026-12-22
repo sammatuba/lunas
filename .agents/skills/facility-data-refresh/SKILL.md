@@ -13,9 +13,9 @@ Use only with an approved app-owned source mapping.
 2. `mise run data:capture` saves them to `.local/raw/philhealth-accredited-<date>` and extracts `all.csv`. It writes nothing if a list is new, missing, incomplete or has unknown broken characters; fix the extractor, never the output.
 3. `mise run data:archive put philhealth-accredited-<date>` backs the capture up to the private R2 bucket and records its hash in `apps/web/data/captures.csv`. `get` restores one.
 4. Point the `philhealth-accredited` source in `apps/web/data/build.yml` at the new folder.
-5. `mise run data:match`, then review the diff of the crosswalk and the unmatched list. `apps/web/data/reviewed-pairs.csv` holds pairs a person confirmed.
+5. `mise run data:match`, then review the diff of the crosswalk and the unmatched list. `apps/web/data/reviewed-pairs.csv` holds pairs accepted on their evidence despite different cities.
 6. `mise run data:build`, copy `facilities.json` and `manifest.json` from `.local/artifacts-lunas/` to `apps/web/deployed-artifacts/`, then run `apps/web/scripts/build-data-artifacts.py`.
-7. Compare the facility ids with the published ones and report how many pages appear, disappear or redirect.
+7. `uv run --project packages/data-foundation python apps/web/scripts/find-moved-ids.py main`, where `main` is what the live site was built from. It redirects ids that only changed and prints how many pages appear and disappear.
 
 ## Every source
 

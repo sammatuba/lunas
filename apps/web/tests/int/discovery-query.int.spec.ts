@@ -122,6 +122,12 @@ describe('text search', () => {
     expect(ids).toEqual(found({ query: 'cebu vicente sotto' }))
   })
 
+  it('reads ñ and n as the same letter', () => {
+    expect(found({ query: 'paranaque' }).length).toBeGreaterThan(90)
+    expect(found({ query: 'Paranaque' })).toEqual(found({ query: 'PARAÑAQUE' }))
+    expect(found({ query: 'las pinas doctors hospital' })).toContain('DOH000000000000614')
+  })
+
   it('finds a merged facility by the address only PhilHealth records', () => {
     expect(found({ query: 'philippine general ermita' })).toContain('DOH000000000005032')
   })

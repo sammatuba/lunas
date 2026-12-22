@@ -1,4 +1,5 @@
 import csv
+import re
 from pathlib import Path
 
 import duckdb
@@ -174,6 +175,49 @@ def _resolve_extras(source_id: str, spec: dict) -> list:
     return extras
 
 
+def _resolve_lost_letters(source_id: str, spec: dict) -> dict | None:
+    """`lostLetters`: words whose letters the source's export replaced by marks."""
+    declared = spec.get("lostLetters")
+    if declared is None:
+        return None
+    valid = isinstance(declared, dict) and set(declared) == {"marks", "fields", "words"}
+    if not valid or not all(declared.values()):
+        raise MappingError(
+            f"mapping for source '{source_id}' needs 'marks', 'fields' and 'words' "
+            "in 'lostLetters'"
+        )
+    return declared
+
+
+def restore_lost_letters(value: str, marks: str, words: list) -> str:
+    """Put back the letters `marks` stand for, in reviewed words only.
+
+    A marked word that fits no reviewed word, or several, raises ValueError.
+    """
+
+    def fits_word(found: str, word: str) -> bool:
+        # The damaged exports kept ASCII, so a mark never stands for A-Z.
+        return len(word) == len(found) and all(
+            not w.isascii() if f in marks else f.upper() == w
+            for f, w in zip(found, word, strict=True)
+        )
+
+    def restore(match: re.Match) -> str:
+        found = match.group()
+        fits = {word for word in words if fits_word(found, word)}
+        if len(fits) != 1:
+            raise ValueError(found)
+        letters = zip(found, fits.pop(), strict=True)
+        return "".join(
+            (w if found.isupper() else w.lower()) if f in marks else f
+            for f, w in letters
+        )
+
+    mark = f"[{re.escape(marks)}]"
+    letter = rf"(?:[^\W\d_]|{mark})"
+    return re.sub(rf"(?=\S*[^\W\d_]){letter}*{mark}{letter}*", restore, value)
+
+
 def load_mapping(mapping_path: Path) -> dict:
     data = _load_yaml(Path(mapping_path), "mapping", MappingError)
     sources = data.get("sources")
@@ -208,6 +252,7 @@ def load_mapping(mapping_path: Path) -> dict:
         resolved[source_id] = {
             "columns": by_field,
             "extras": _resolve_extras(source_id, spec),
+            "lostLetters": _resolve_lost_letters(source_id, spec),
         }
     return resolved
 
@@ -328,6 +373,27 @@ def _stage_source(con, index: int, source: dict, entry: dict, extras: list) -> N
         raise BuildError(
             f"source '{source_id}' could not read CSV with mapped columns: {exc}"
         ) from exc
+
+    lost = entry["lostLetters"]
+    for field in lost["fields"] if lost else []:
+        column = _quote_ident(by_field[field])
+        marked = con.execute(
+            f"SELECT DISTINCT {column} FROM {raw_table} "
+            f"WHERE regexp_matches({column}, ?)",
+            [f"[{re.escape(lost['marks'])}]"],
+        ).fetchall()
+        for (value,) in marked:
+            try:
+                restored = restore_lost_letters(value, lost["marks"], lost["words"])
+            except ValueError as exc:
+                raise BuildError(
+                    f"source '{source_id}' has an unreviewed damaged word {exc} "
+                    f"in {field} {value!r}; add it to lostLetters"
+                ) from exc
+            con.execute(
+                f"UPDATE {raw_table} SET {column} = ? WHERE {column} = ?",
+                [restored, value],
+            )
 
     def normalized(field: str) -> str:
         alias = by_field.get(field)

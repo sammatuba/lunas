@@ -10,6 +10,6 @@
 
 - **Directory submissions**: submit to ChatGPT, Claude Connectors, Gemini Extensions, and the Official MCP Registry, once the server card and `extensions/` manifests are validated against each directory's current format.
 - **PhilHealth 2027 lists**: over half the recorded validity dates end on 2026-12-31. Run `mise run data:capture --check` from January; when lists change, follow `.agents/skills/facility-data-refresh/SKILL.md`. The capture refuses a new, renamed or missing list, so a changed line-up needs a decision in `extract_lists.py`.
-- **Cross-source reconciliation**: `apps/web/data/doh-philhealth-unmatched.csv` holds 24 DOH facilities left separate. For 20 of them PhilHealth lists the same name and city, but not as a hospital; merging those needs a rule for a hospital PhilHealth does not list as one.
+- **Cross-source reconciliation**: `apps/web/data/doh-philhealth-unmatched.csv` holds 25 DOH facilities left separate. For 21 of them PhilHealth lists the same name and city, but not as a hospital; merging those needs a rule for a hospital PhilHealth does not list as one.
 - **Release order**: seed D1 before deploying `lunas-mcp` when the table's columns change; the seed recreates the table.
 - **Scale beyond 20,000 static files (if needed)**: evaluate edge-cached HTML rendering from the shared D1 database for long-tail city × category programmatic SEO pages (eliminates both the 20k asset cap and 40-minute full static uploads).

@@ -29,6 +29,11 @@ export interface FacilityRow {
   distanceKm?: number
 }
 
+/** Lowercase without accents, so "Paranaque" finds "PARAÑAQUE". */
+function foldText(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
 /** A row plus the values only filters and text search read. */
 export interface IndexedFacility extends FacilityRow {
   secondaryProvince: string | null
@@ -196,11 +201,12 @@ export function decodeIndex(file: FacilityIndexFile): IndexedFacility[] {
     bedCapacity: bedCapacity(row),
     categoriesResolved: categoriesResolved(row),
     secondaryProvince: secondaryProvince(row),
-    searchText: searched
-      .map((value) => value(row))
-      .filter((value) => value !== null)
-      .join(' ')
-      .toLowerCase(),
+    searchText: foldText(
+      searched
+        .map((value) => value(row))
+        .filter((value) => value !== null)
+        .join(' '),
+    ),
   }))
 }
 
@@ -219,9 +225,8 @@ function hasCategory(slugs: string[]): Predicate {
 
 /** Every word must appear, in any order. */
 function matchesQuery(query: string): Predicate[] {
-  return query
+  return foldText(query)
     .trim()
-    .toLowerCase()
     .split(/\s+/)
     .slice(0, 8)
     .filter((word) => word.length > 0)

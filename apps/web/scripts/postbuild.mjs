@@ -338,7 +338,9 @@ try {
 writeFileSync(
   path.join(outDir, '_redirects'),
   retiredFacilityRedirects(
-    readFileSync(path.join(process.cwd(), 'data', 'doh-philhealth-crosswalk.csv'), 'utf8'),
+    ['doh-philhealth-crosswalk.csv', 'moved-facilities.csv'].map((file) =>
+      readFileSync(path.join(process.cwd(), 'data', file), 'utf8'),
+    ),
     new Set(facilities.map((facility) => facility.facilityId)),
   ),
 )

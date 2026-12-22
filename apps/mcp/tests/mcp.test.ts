@@ -240,6 +240,21 @@ describe('Lunas MCP tool execution', () => {
     ])
   })
 
+  it('search_facilities reads ñ and n as the same letter', async () => {
+    const { env, queries } = createMockEnv({ first: () => ({ total: 0 }), all: () => [] })
+    await handleRpc(env, {
+      jsonrpc: '2.0',
+      id: 's3',
+      method: 'tools/call',
+      params: {
+        name: 'search_facilities',
+        arguments: { query: 'NIÑO', cityMunicipality: 'Parañaque', province: 'Las Piñas' },
+      },
+    })
+    expect(new Set(queries[0].binds)).toEqual(new Set(['%nino%', '%paranaque%', '%las pinas%']))
+    expect(queries[0].sql.match(/'Ñ', 'n'/g)).toHaveLength(6)
+  })
+
   it('get_facility omits googleMapsUrl when coordinates are absent', async () => {
     const { env } = createMockEnv({
       first: () => ({ ...sampleFacility, facilityId: 'PH0001', latitude: null, longitude: null }),

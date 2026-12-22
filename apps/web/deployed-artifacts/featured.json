@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-22T14:06:17Z",
+ "builtAt": "2026-12-22T16:18:42Z",
  "note": "Deterministically scored pool of well-documented registry facilities (coordinates + phone/capability/accreditation) with a per-region cap. The landing page rotates a daily selection from this pool; photos, when a Google Places key is configured, come from Google's API at run time and are never stored here.",
  "facilities": [
   {
@@ -23,7 +23,7 @@
    "name": "A. ZARATE GENERAL HOSPITAL",
    "facilityType": "Hospital",
    "categories": "hospital|gamot",
-   "cityMunicipality": "CITY OF LAS PI?AS",
+   "cityMunicipality": "CITY OF LAS PIÑAS",
    "province": "NCR, FOURTH DISTRICT (Not a Province)",
    "region": "NATIONAL CAPITAL REGION (NCR)",
    "ownership": "Private",
@@ -403,6 +403,22 @@
    "score": 8
   },
   {
+   "facilityId": "DOH000000000004395",
+   "name": "ALABANG MEDICAL CLINIC - LAS PIÑAS BRANCH",
+   "facilityType": "Hospital",
+   "categories": "hospital",
+   "cityMunicipality": "CITY OF LAS PIÑAS",
+   "province": "NCR, FOURTH DISTRICT (Not a Province)",
+   "region": "NATIONAL CAPITAL REGION (NCR)",
+   "ownership": "Private",
+   "serviceCapability": "Level 1",
+   "bedCapacity": 18,
+   "phone": "+63 028742506",
+   "latitude": 14.4309293,
+   "longitude": 121.014761,
+   "score": 8
+  },
+  {
    "facilityId": "DOH000000000007497",
    "name": "ALABANG MEDICAL CLINIC - MUNTINLUPA BRANCH",
    "facilityType": "Hospital",
@@ -480,6 +496,22 @@
    "phone": "+63 025711285",
    "latitude": 14.5901529,
    "longitude": 121.0850198,
+   "score": 8
+  },
+  {
+   "facilityId": "DOH000000000006567",
+   "name": "ALFREDO E. MARAÑON SR. MEMORIAL DISTRICT HOSPITAL",
+   "facilityType": "Hospital",
+   "categories": "hospital|gamot|yakap",
+   "cityMunicipality": "SAGAY CITY",
+   "province": "NEGROS OCCIDENTAL",
+   "region": "REGION VI (WESTERN VISAYAS)",
+   "ownership": "Government",
+   "serviceCapability": "Level 1",
+   "bedCapacity": 25,
+   "phone": "722-4819 (034)454-0061",
+   "latitude": 10.8090401,
+   "longitude": 123.376152,
    "score": 8
   },
   {
@@ -656,22 +688,6 @@
    "phone": "+63 638760001",
    "latitude": 8.004536,
    "longitude": 124.283704,
-   "score": 8
-  },
-  {
-   "facilityId": "DOH000000000003872",
-   "name": "AMANG RODRIGUEZ MEMORIAL MEDICAL CENTER",
-   "facilityType": "Hospital",
-   "categories": "hospital|animal-bite|tb-dots|covid-testing|cancer-screening|gamot|yakap",
-   "cityMunicipality": "CITY OF MARIKINA",
-   "province": "NCR, SECOND DISTRICT (Not a Province)",
-   "region": "NATIONAL CAPITAL REGION (NCR)",
-   "ownership": "Government",
-   "serviceCapability": "Level 3",
-   "bedCapacity": 150,
-   "phone": "+63 029420245",
-   "latitude": 14.6357903,
-   "longitude": 121.0984453,
    "score": 8
   },
   {
@@ -871,7 +887,7 @@
    "name": "ASIA MEDIC FAMILY HOSPITAL AND MEDICAL CENTER",
    "facilityType": "Hospital",
    "categories": "hospital|cancer-screening|ambulance|yakap",
-   "cityMunicipality": "CITY OF DASMARI?AS",
+   "cityMunicipality": "CITY OF DASMARIÑAS",
    "province": "CAVITE",
    "region": "REGION IV-A (CALABAR ZON)",
    "ownership": "Private",
@@ -1904,22 +1920,6 @@
    "phone": "+63 868262459",
    "latitude": 9.784281,
    "longitude": 125.489826,
-   "score": 8
-  },
-  {
-   "facilityId": "DOH000000000003800",
-   "name": "CARIGARA DISTRICT HOSPITAL",
-   "facilityType": "Hospital",
-   "categories": "hospital|tb-dots",
-   "cityMunicipality": "CARIGARA",
-   "province": "LEYTE",
-   "region": "REGION VIII (EASTERN VISAYAS)",
-   "ownership": "Government",
-   "serviceCapability": "Level 1",
-   "bedCapacity": 25,
-   "phone": "+63 533312435",
-   "latitude": 11.302424,
-   "longitude": 124.703979,
    "score": 8
   }
  ]

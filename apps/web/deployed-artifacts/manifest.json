@@ -1,35 +1,35 @@
 {
   "artifacts": [
     {
-      "bytes": 2493616,
+      "bytes": 2517656,
       "path": "facilities.geojson",
-      "sha256": "1515f30fce735136881736d2557622b0d32ee810decf151ffadbadf5d83eeb15"
+      "sha256": "9a8b5b11da72532db6b0bef77ea954376b20aa07ea0eec0915175be0fbb9cf76"
     },
     {
-      "bytes": 14490918,
+      "bytes": 14495124,
       "path": "facilities.json",
-      "sha256": "a5bdd14bde5f74fc752697fa4a15afd003fb6d0d4151c92cc7465d7e593db907"
+      "sha256": "127a5a84bb2fe8aeb90433502b2710467eedd93ec06d27ae1f9cebfefed1ddc7"
     },
     {
-      "bytes": 1466096,
+      "bytes": 1466154,
       "path": "facilities.parquet",
-      "sha256": "157c2e4c5da3eaa93145ae9ae475d08e3047974e54e610365005d98877a58dca"
+      "sha256": "d79a34ad999ebadf5c35ea26359d80069651b79ebb0185ba4770021cdf4c53e6"
     },
     {
-      "bytes": 283834,
+      "bytes": 283454,
       "path": "quality-report.json",
-      "sha256": "6fbceb72c94e1097a075d65f1ef6803969682fba653d79923f489dede21b2954"
+      "sha256": "72c24ae4d54320029b0c2cf20df9bd3072c66bf722eeeabff08eca027f72e6bb"
     }
   ],
-  "builtAt": "2026-12-22T14:06:17Z",
+  "builtAt": "2026-12-22T16:18:42Z",
   "duckdbVersion": "1.5.5",
   "rowCounts": {
     "equivalentDuplicates": 3,
     "input": 16007,
-    "merged": 810,
-    "published": 15194,
+    "merged": 829,
+    "published": 15175,
     "rejected": 0,
-    "unmapped": 13788
+    "unmapped": 13769
   },
   "schemaVersion": 1,
   "sourceReceipt": {

@@ -294,6 +294,18 @@ function secondarySql(field: 'address' | 'cityMunicipality' | 'province'): strin
   return `COALESCE(json_extract(secondaryRecord, '$.${field}'), '')`
 }
 
+/** Lowercase with "ñ" as "n" (the only accented letter recorded), so
+ * "Paranaque" finds "PARAÑAQUE". SQLite's lower() leaves "Ñ" alone. */
+function foldSql(expression: string): string {
+  return `replace(replace(lower(${expression}), 'Ñ', 'n'), 'ñ', 'n')`
+}
+
+/** The LIKE pattern for text anywhere in a `foldSql` value. */
+function containsPattern(text: string): string {
+  const folded = text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  return `%${escapeLike(folded)}%`
+}
+
 function categoryMatchSql(column: string): string {
   return `('|' || COALESCE(${column}, '') || '|') LIKE ? ESCAPE '\\'`
 }
@@ -330,14 +342,14 @@ async function runTool(
       const query = typeof args.query === 'string' ? args.query.trim() : ''
       if (query) {
         for (const token of query.split(/\s+/).slice(0, 8)) {
-          const match = `lower(name || ' ' || cityMunicipality || ' ' || province || ' ' || region || ' ' || address || ' ' || facilityType || ' ' || COALESCE(categories, '') || ' ' || ${secondarySql('cityMunicipality')} || ' ' || ${secondarySql('province')} || ' ' || ${secondarySql('address')}) LIKE ? ESCAPE '\\'`
+          const match = `${foldSql(`name || ' ' || cityMunicipality || ' ' || province || ' ' || region || ' ' || address || ' ' || facilityType || ' ' || COALESCE(categories, '') || ' ' || ${secondarySql('cityMunicipality')} || ' ' || ${secondarySql('province')} || ' ' || ${secondarySql('address')}`)} LIKE ? ESCAPE '\\'`
           const regions = misspelledRegionsFor(token)
           where.push(
             regions.length === 0
               ? match
               : `(${match} OR region IN (${regions.map(() => '?').join(', ')}))`,
           )
-          binds.push(`%${escapeLike(token.toLowerCase())}%`, ...regions)
+          binds.push(containsPattern(token), ...regions)
         }
       }
 
@@ -353,17 +365,17 @@ async function runTool(
       }
 
       if (typeof args.province === 'string' && args.province.trim()) {
-        const term = `%${escapeLike(args.province.trim().toLowerCase())}%`
+        const term = containsPattern(args.province)
         where.push(
-          `(lower(province) LIKE ? ESCAPE '\\' OR lower(cityMunicipality) LIKE ? ESCAPE '\\' OR lower(${secondarySql('province')}) LIKE ? ESCAPE '\\')`,
+          `(${foldSql('province')} LIKE ? ESCAPE '\\' OR ${foldSql('cityMunicipality')} LIKE ? ESCAPE '\\' OR ${foldSql(secondarySql('province'))} LIKE ? ESCAPE '\\')`,
         )
         binds.push(term, term, term)
       }
 
       if (typeof args.cityMunicipality === 'string' && args.cityMunicipality.trim()) {
-        const term = `%${escapeLike(args.cityMunicipality.trim().toLowerCase())}%`
+        const term = containsPattern(args.cityMunicipality)
         where.push(
-          "(lower(cityMunicipality) LIKE ? ESCAPE '\\' OR lower(province) LIKE ? ESCAPE '\\')",
+          `(${foldSql('cityMunicipality')} LIKE ? ESCAPE '\\' OR ${foldSql('province')} LIKE ? ESCAPE '\\')`,
         )
         binds.push(term, term)
       }

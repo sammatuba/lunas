@@ -1,8 +1,8 @@
 {
- "builtAt": "2026-12-22T14:06:17Z",
- "indexVersion": "681bce5fd3c7",
+ "builtAt": "2026-12-22T16:18:42Z",
+ "indexVersion": "8163343e4871",
  "totals": {
-  "facilities": 15194,
+  "facilities": 15175,
   "withCoordinates": 1406,
   "categories": 26,
   "regions": 20
@@ -11,12 +11,12 @@
   {
    "slug": "hospitals",
    "label": "Hospitals",
-   "count": 2513,
+   "count": 2494,
    "categories": [
     {
      "slug": "hospital",
      "label": "Hospital",
-     "count": 2513
+     "count": 2494
     }
    ]
   },
@@ -203,7 +203,7 @@
   },
   {
    "region": "NATIONAL CAPITAL REGION (NCR)",
-   "count": 2439
+   "count": 2432
   },
   {
    "region": "REGION I (ILOCOS REGION)",
@@ -211,11 +211,11 @@
   },
   {
    "region": "REGION II (CAGAYAN VALLEY)",
-   "count": 556
+   "count": 555
   },
   {
    "region": "REGION III (CENTRAL LUZON)",
-   "count": 1977
+   "count": 1975
   },
   {
    "region": "REGION IV-A (CALABAR ZON)",
@@ -223,7 +223,7 @@
   },
   {
    "region": "REGION IV-A (CALABARZON)",
-   "count": 1338
+   "count": 1334
   },
   {
    "region": "REGION IV-B (MIMAROPA)",
@@ -231,7 +231,7 @@
   },
   {
    "region": "REGION IX (ZAMBOANGA PENINSULA)",
-   "count": 493
+   "count": 492
   },
   {
    "region": "REGION V (BICOL REGION)",
@@ -239,7 +239,7 @@
   },
   {
    "region": "REGION VI (WESTERN VISAYAS)",
-   "count": 945
+   "count": 944
   },
   {
    "region": "REGION VII (CENTRAL VISAYAS)",
@@ -251,7 +251,7 @@
   },
   {
    "region": "REGION X (NORTHERN MINDANAO)",
-   "count": 744
+   "count": 741
   },
   {
    "region": "REGION XI (DAVAO REGION)",

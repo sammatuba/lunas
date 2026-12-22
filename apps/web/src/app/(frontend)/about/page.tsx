@@ -66,7 +66,9 @@ export default async function AboutPage() {
               <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
               <span>
                 Facility facts are exactly what the registries record. We never add claims they do
-                not make: no operating hours, affiliations, or accessibility attributes.
+                not make: no operating hours, affiliations, or accessibility attributes. One repair:
+                DOH&rsquo;s export lost the letter &Ntilde;, and we restore it in the words that had
+                it, such as Para&ntilde;aque.
               </span>
             </li>
             <li className="flex items-start gap-2">

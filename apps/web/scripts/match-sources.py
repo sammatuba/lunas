@@ -13,8 +13,8 @@ derived here and committed for review; the data lane (data/build.yml,
      one in the same province;
   5. at least one independent field agrees: phone, email, beds, level, address.
 
-data/reviewed-pairs.csv adds pairs a person confirmed although the sources
-place them in different cities, each with its reason.
+data/reviewed-pairs.csv adds pairs accepted on their evidence although the
+sources place them in different cities, each with its reason.
 
 Candidates that share a name and region but fail a later step stay separate
 and go to data/doh-philhealth-unmatched.csv with the reason.
@@ -77,12 +77,8 @@ def squash(value: str | None) -> str:
 
 
 def city_words(value: str | None) -> set[str]:
-    """City words that identify the place: no "(Capital)", no city titles.
-
-    DOH's own export has lost every "\u00d1" to "?" or U+FFFD ("PARA?AQUE").
-    """
-    text = re.sub(r"\(.*?\)", "", value or "")
-    words = norm_text(re.sub(r"[?\ufffd]", "N", text)).split()
+    """City words that identify the place: no "(Capital)", no city titles."""
+    words = norm_text(re.sub(r"\(.*?\)", "", value or "")).split()
     return {CITY_SPELLINGS.get(word, word) for word in words} - CITY_NOISE
 
 
