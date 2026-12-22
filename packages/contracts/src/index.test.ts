@@ -58,6 +58,45 @@ describe('Lunas facility contracts', () => {
     ).toBeTruthy()
   })
 
+  it('carries a second source record only when it is complete and attributable', () => {
+    const facility = {
+      facilityId: 'DOH1',
+      name: 'Example Hospital',
+      facilityType: 'Hospital',
+      ownership: 'Government',
+      region: '',
+      province: '',
+      cityMunicipality: '',
+      barangay: '',
+      address: '',
+      latitude: null,
+      longitude: null,
+      coordinatePrecision: 'unknown',
+      phone: null,
+      sourceUpdatedAt: null,
+      sourceUrl: 'https://example.test/nhfr',
+    }
+    const secondaryRecord = {
+      facilityId: 'PH1',
+      filledFields: ['ownership'],
+      province: null,
+      cityMunicipality: 'Example City',
+      address: null,
+      phone: '123-4567',
+      email: null,
+      serviceCapability: null,
+      bedCapacity: 10,
+      sourceUpdatedAt: null,
+      sourceUrl: 'https://example.test/philhealth',
+    }
+    const accepts = (record: unknown) =>
+      HospitalFacilitySchema.safeParse({ ...facility, secondaryRecord: record }).success
+    expect(accepts(secondaryRecord)).toBe(true)
+    expect(accepts(null)).toBe(true)
+    expect(accepts({ ...secondaryRecord, sourceUrl: 'not-a-url' })).toBe(false)
+    expect(accepts({ ...secondaryRecord, note: 'x' })).toBe(false)
+  })
+
   it('accepts hospital rows with absent extras and explicit nulls', () => {
     const base = {
       facilityId: 'hospital-2',

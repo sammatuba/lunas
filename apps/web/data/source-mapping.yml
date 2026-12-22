@@ -107,8 +107,8 @@ sources:
   # records no facility identifiers or coordinates: ids are derived in the
   # extractor, coordinates stay empty (published null, never inferred), and
   # `categories`/`accreditationExpiries` carry the per-package accreditation
-  # facts as extra columns. Region headers are mapped to the exact NHFR
-  # region strings by the extractor so one filter dimension serves both.
+  # facts as extra columns. Region headers are mapped to the correctly spelled
+  # NHFR region names by the extractor so one filter dimension serves both.
   philhealth-accredited-2026-11:
     columns:
       facilityId: facilityId

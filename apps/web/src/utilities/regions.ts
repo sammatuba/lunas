@@ -3,10 +3,11 @@ import type { HospitalFacility } from '@lunas/contracts'
 /**
  * Canonical Philippine region taxonomy for Lunas SEO hubs and navigation.
  *
- * Official PhilHealth PDF captures contain three line-wrap spelling variants
- * ("CALABAR ZON", "ADMINISTRA TIVE", "SOCCSKSA RGEN"). Grouping them under
- * their single canonical region slug keeps public region directories accurate
- * without mutating the verbatim recorded `facility.region` string on records.
+ * The DOH NHFR hospital capture publishes three region names with a stray
+ * space ("CALABAR ZON", "ADMINISTRA TIVE", "SOCCSKSA RGEN"). Grouping them
+ * under their single canonical region slug keeps region directories, filters,
+ * and counts accurate without mutating the verbatim recorded `facility.region`
+ * string on records.
  */
 
 export interface CanonicalRegion {
@@ -141,6 +142,43 @@ export function regionForRecordedValue(
 ): CanonicalRegion | null {
   if (!recorded) return null
   return REGION_BY_RECORDED.get(recorded.trim().toUpperCase()) ?? null
+}
+
+/** Resolves a region slug or any recorded spelling to its canonical region. */
+export function resolveRegion(value: string | null | undefined): CanonicalRegion | null {
+  if (!value) return null
+  return regionBySlug(value) ?? regionForRecordedValue(value)
+}
+
+/**
+ * Recorded spellings a typed word would miss: the word appears in the region's
+ * correct name but not in a misspelled variant ("calabarzon" vs "CALABAR ZON").
+ */
+export function misspelledRegionsFor(word: string): string[] {
+  const needle = word.toLowerCase()
+  return CANONICAL_REGIONS.flatMap(({ recordedValues: [correct, ...variants] }) =>
+    correct.toLowerCase().includes(needle)
+      ? variants.filter((variant) => !variant.toLowerCase().includes(needle))
+      : [],
+  )
+}
+
+/**
+ * Collapses the summary artifact's per-spelling counts into one entry per
+ * canonical region, in canonical order; regions with no records are omitted.
+ */
+export function canonicalRegionCounts(
+  entries: ReadonlyArray<{ region: string; count: number }>,
+): Array<{ region: CanonicalRegion; count: number }> {
+  const counts = new Map<string, number>()
+  for (const entry of entries) {
+    const slug = regionForRecordedValue(entry.region)?.slug
+    if (slug) counts.set(slug, (counts.get(slug) ?? 0) + entry.count)
+  }
+  return CANONICAL_REGIONS.flatMap((region) => {
+    const count = counts.get(region.slug) ?? 0
+    return count > 0 ? [{ region, count }] : []
+  })
 }
 
 export function facilitiesInRegion(

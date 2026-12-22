@@ -27,6 +27,7 @@ const SOURCE_LABELS: Record<string, string> = {
 const ROW_COUNT_LABELS: Array<{ key: string; label: string }> = [
   { key: 'input', label: 'Rows read from captured sources' },
   { key: 'equivalentDuplicates', label: 'Equivalent duplicate rows collapsed' },
+  { key: 'merged', label: 'DOH and PhilHealth records merged' },
   { key: 'rejected', label: 'Rows rejected (missing fields or out-of-range coordinates)' },
   { key: 'unmapped', label: 'Rows published without coordinates' },
   { key: 'published', label: 'Facilities published to the directory' },
@@ -46,11 +47,10 @@ export default async function AboutPage() {
           <div className="max-w-3xl">
             <h1 className="text-4xl font-semibold tracking-tight">Where our data comes from</h1>
             <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
-              Every facility in this directory mirrors an official record of the Philippine
-              Department of Health&rsquo;s National Health Facility Registry (NHFR). This page
-              exposes the full provenance chain: which sources were captured, when, under what
-              license, and with what content hash &mdash; so every capture can be reviewed and
-              re-verified later.
+              Every facility here mirrors official records: the Department of Health&rsquo;s
+              National Health Facility Registry (NHFR) and PhilHealth&rsquo;s accredited-facility
+              lists. For each source, this page shows when we captured it, under what license, and
+              its content hash, so anyone can re-check it.
             </p>
           </div>
         </div>
@@ -65,32 +65,36 @@ export default async function AboutPage() {
             <li className="flex items-start gap-2">
               <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
               <span>
-                Facility facts are exactly what the registry records &mdash; identification,
-                classification, service capability, bed capacity, contacts, and coordinates. The
-                site never adds claims the registry does not make: no operating hours, no
-                affiliations, no accessibility attributes.
+                Facility facts are exactly what the registries record. We never add claims they do
+                not make: no operating hours, affiliations, or accessibility attributes.
               </span>
             </li>
             <li className="flex items-start gap-2">
               <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
               <span>
-                Sources are captured with receipts (source URL, retrieval timestamp, license note,
-                and a SHA-256 content hash). The published artifacts are hash-verified against those
-                receipts; a provenance or quality failure blocks publication.
+                Published files are hash-verified against each source&rsquo;s capture receipt; a
+                provenance or quality failure blocks publication.
               </span>
             </li>
             <li className="flex items-start gap-2">
               <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
               <span>
-                Invalid rows are counted and reported, never silently dropped, and conflicting
-                duplicates hard-fail the build instead of being resolved quietly.
+                Invalid rows are counted and reported, never silently dropped; conflicting
+                duplicates stop the build.
               </span>
             </li>
             <li className="flex items-start gap-2">
               <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
               <span>
-                Editorial descriptions, where a facility has one, are clearly labeled as
-                site-provided and are never part of the registry record.
+                Where DOH and PhilHealth record the same facility, DOH values lead, PhilHealth fills
+                the blanks, and differing values are shown side by side.
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+              <span>
+                Site-provided descriptions are labeled as such and never part of the registry
+                record.
               </span>
             </li>
           </ul>

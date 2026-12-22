@@ -54,6 +54,7 @@ const facilities = JSON.parse(
   longitude: number | null
   sourceUrl: string
   accreditationExpiries: string | null
+  secondaryRecord: { facilityId: string; bedCapacity: number | null } | null
 }>
 
 const PROFILES_PATH = path.join(ARTIFACTS_DIR, 'facility-profiles.json')
@@ -174,7 +175,8 @@ test.describe('landing', () => {
 
     const statTiles = page.locator('dl').filter({ hasText: 'Categories' })
     await expect(statTiles.getByText(enPH(TOTAL), { exact: true })).toBeVisible()
-    await expect(statTiles.getByText(enPH(summary.totals.regions), { exact: true })).toBeVisible()
+    // 17 regions, however many ways the registry spells them.
+    await expect(statTiles.getByText('17', { exact: true })).toBeVisible()
 
     // Category browser chips carry the DISTINCT per-group counts.
     const categoryBrowser = page.getByRole('group', { name: 'Browse by category' })
@@ -296,8 +298,50 @@ test.describe('discovery (in-browser query engine)', () => {
     ).toBeVisible()
   })
 
+  test('a region hub links to a map filtered to the same facility count', async ({ page }) => {
+    test.setTimeout(180_000)
+    // The registry records this region under two spellings.
+    const count = facilities.filter((facility) =>
+      /^REGION IV-A \(CALABAR ?ZON\)$/.test(facility.region),
+    ).length
+    await page.goto(`${BASE_URL}/regions/calabarzon`)
+    await expect(page.locator('main').getByText(enPH(count), { exact: true })).toBeVisible()
+
+    await page.getByRole('link', { name: /explore calabarzon on map/i }).click()
+    await expect(page.getByLabel('Region', { exact: true })).toHaveValue('calabarzon')
+    await expect(
+      page.getByText(new RegExp(`Showing ${enPH(count)} of ${enPH(TOTAL)} facilities\\.`)),
+    ).toBeVisible({ timeout: 120_000 })
+  })
+
   test.describe('near me: ranked in the browser, coordinates never transmitted', () => {
     const ORIGIN = { latitude: 10.7202, longitude: 122.5621 }
+
+    test('finds nearby government hospitals', async ({ page }) => {
+      test.setTimeout(180_000)
+      await page.context().grantPermissions(['geolocation'], { origin: BASE_URL })
+      await page.context().setGeolocation(ORIGIN)
+      const nearest = facilities
+        .filter((facility) => facility.latitude !== null && facility.ownership === 'Government')
+        .map((facility) => ({
+          facility,
+          km: haversineKmForTest(
+            ORIGIN.latitude,
+            ORIGIN.longitude,
+            facility.latitude!,
+            facility.longitude!,
+          ),
+        }))
+        .sort((a, b) => a.km - b.km)[0]!
+      await page.goto(BASE_URL)
+      await page.getByRole('button', { name: /nearest facilities to me/i }).click()
+      await page.getByRole('button', { name: /^filters/i }).click()
+      await page.getByLabel('Ownership', { exact: true }).selectOption('Government')
+      const list = page.getByRole('region', { name: 'Facility list' })
+      await expect(list.locator('li').first()).toContainText(nearest.facility.name, {
+        timeout: 120_000,
+      })
+    })
 
     test('ranks nearest-first with distances and leaks nothing', async ({ page }) => {
       test.setTimeout(180_000)
@@ -552,7 +596,7 @@ test.describe('facility detail pages (prerendered)', () => {
     const fullRecord = detailSection.locator('dl').nth(1)
     await expect(fullRecord.getByText('Address').locator('..')).toContainText(complete.address)
 
-    await expect(page.getByRole('link', { name: /This facility.s source/ })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: /(This facility.s|DOH) source/ })).toHaveAttribute(
       'href',
       complete.sourceUrl,
     )
@@ -560,6 +604,30 @@ test.describe('facility detail pages (prerendered)', () => {
       'href',
       '/about',
     )
+  })
+
+  test('a facility both sources record shows one page with each value attributed', async ({
+    page,
+  }) => {
+    const merged = facilities.find(
+      (facility) =>
+        facility.bedCapacity !== null &&
+        facility.secondaryRecord?.bedCapacity &&
+        facility.secondaryRecord.bedCapacity !== facility.bedCapacity,
+    )
+    expect(merged, 'artifact should contain a merged facility with differing beds').toBeTruthy()
+    const { facilityId, bedCapacity, secondaryRecord } = merged!
+    await page.goto(`${BASE_URL}/facilities/${facilityId}`)
+    const record = page.getByRole('region', { name: 'Registry record' })
+    const beds = record.getByText('Bed capacity', { exact: true }).first().locator('..')
+    await expect(beds).toContainText(String(bedCapacity))
+    await expect(beds).toContainText(`PhilHealth lists ${secondaryRecord!.bedCapacity}`)
+    await expect(record.getByRole('heading', { name: 'PhilHealth accreditation' })).toBeVisible()
+    await expect(record.getByRole('link', { name: 'DOH source' })).toBeVisible()
+    await expect(record.getByRole('link', { name: 'PhilHealth source' })).toBeVisible()
+
+    const retired = await page.request.get(`${BASE_URL}/facilities/${secondaryRecord!.facilityId}`)
+    expect(retired.status()).toBe(404)
   })
 
   test('renders the site-provided profile only for profiled facilities', async ({ page }) => {

@@ -40,6 +40,7 @@ const ManifestSchema = z.looseObject({
       unmapped: z.number().nullish(),
       rejected: z.number().nullish(),
       equivalentDuplicates: z.number().nullish(),
+      merged: z.number().nullish(),
     })
     .nullish(),
 })
@@ -60,6 +61,7 @@ export interface RegistryRowCounts {
   unmapped?: number | null
   rejected?: number | null
   equivalentDuplicates?: number | null
+  merged?: number | null
 }
 
 export interface RegistryProvenance {
@@ -145,7 +147,7 @@ async function loadManifestTimestamps(
 
 // Registry artifacts are immutable between data-lane rebuilds (a rebuild
 // ships with a new deploy), so each server process parses the registry once.
-// The static build prerenders all ~17.6k detail pages from this loader;
+// The static build prerenders all detail pages from this loader;
 // without the cache, generateStaticParams + each page render would re-read
 // and re-validate ~15 MB.
 const registryCache = new Map<string, FacilityRegistry>()

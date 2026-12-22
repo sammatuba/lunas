@@ -1,34 +1,35 @@
 {
   "artifacts": [
     {
-      "bytes": 1408313,
+      "bytes": 2443774,
       "path": "facilities.geojson",
-      "sha256": "69a4f577208569afb09603cab4c15aa083d12a5617354074dad875f179af757c"
+      "sha256": "ba6ef11d77abe7e162bee932d05256ac7a37435046e202ed70eb583cc1123f78"
     },
     {
-      "bytes": 15165940,
+      "bytes": 14171377,
       "path": "facilities.json",
-      "sha256": "470d2e1b77f47bcc6a2dd570a38bbf93b2652902ec71d8ee2f0d16fbbeb6532c"
+      "sha256": "611955ea302d66f57ace049e8c6087adf1f52b31da598bb727717ba787502783"
     },
     {
-      "bytes": 1520492,
+      "bytes": 1417231,
       "path": "facilities.parquet",
-      "sha256": "4cab02ea55daa64bf2008b8f8957e0a0383d121fd5cc8147b27a7dc8f08c936f"
+      "sha256": "93cfc149ea55ac9ae97694b55536cb98362667c693e6aa0ff2ff6a54a7bbf061"
     },
     {
-      "bytes": 327745,
+      "bytes": 274142,
       "path": "quality-report.json",
-      "sha256": "8570bc49005e16d20cb85af374f8955a1f508fc0c2e313c589da0c4d09365f18"
+      "sha256": "bcf627ce71f535d4e2de62d97b4ccb27065681776773110092c0a5130a08c9e5"
     }
   ],
-  "builtAt": "2026-11-09T22:46:59Z",
+  "builtAt": "2026-12-22T12:12:40Z",
   "duckdbVersion": "1.5.5",
   "rowCounts": {
     "equivalentDuplicates": 3,
-    "input": 17630,
-    "published": 17627,
+    "input": 15516,
+    "merged": 767,
+    "published": 14746,
     "rejected": 0,
-    "unmapped": 16221
+    "unmapped": 13340
   },
   "schemaVersion": 1,
   "sourceReceipt": {
@@ -55,9 +56,9 @@
     },
     "philhealth-accredited-2026-11": {
       "license": "Official PhilHealth publication (public government information); no explicit license statement on the source page — republished with attribution and source links on the provenance page",
-      "notes": "PhilHealth accredited-facility lists for CY 2026, one PDF per accreditation package, linked from the index page. Captured files are the 26 PDFs listed below plus the derived all.csv produced by apps/health-facility-finder/scripts/philhealth/extract_lists.py (ruled-table parse of each PDF; every pre-merge row preserved in rows.csv beside this receipt). Each PDF title states the update date published as sourceUpdatedAt. The lists record no facility identifiers or coordinates: ids are derived (PH + sha1 of normalized name+municipality+province), coordinates are left null, and rows in different lists sharing that key merge into one facility with all its accreditation categories; keys duplicated within one list are ambiguous and never merge. Merged core fields come from the highest-priority list recording them (facility-class lists first, program lists last); SEC G/P maps to Government/Private. The Birthing Homes list (MCP_073126.pdf, linked by the index) returns the site's 404 page under both the July and September dated names and is recorded as unavailable at source.",
+      "notes": "CY 2026 accredited-facility lists, one PDF per accreditation package, linked from the index page. Captured files are the 26 PDFs plus all.csv, derived by apps/web/scripts/philhealth/extract_lists.py. sourceUpdatedAt is the update date each PDF states. The lists record no facility identifiers or coordinates: ids are derived (PH + sha1 of normalized name+municipality+province), coordinates are null, and rows sharing that key become one facility with all its categories. Where one list repeats a key, rows merge only at the same street address (id suffix = sha1 of it); rows it repeats there with different facts stay separate. Core fields come from the highest-priority list recording them (facility-class lists first); SEC G/P means Government/Private. The Birthing Homes list (MCP_073126.pdf) returns a 404 under both its July and September names and is recorded as unavailable at source.",
       "retrievedAt": "2026-11-09T22:46:06Z",
-      "sha256": "9243a4b5e3e22339a80afdace70c23d9b990d184a721d3c148449d0fc691d9d4",
+      "sha256": "935ae3d2a02f1b1f08d33c3f842f07436cc381cdceeec432ccfeba4ca8b20a93",
       "sourceUrl": "https://www.philhealth.gov.ph/partners/providers/facilities/accredited/"
     }
   }

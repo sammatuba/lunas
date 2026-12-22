@@ -289,7 +289,19 @@ def load_config(config_path: Path) -> dict:
                 else None,
             }
         )
+    crosswalk = data.get("crosswalk")
+    if crosswalk is not None:
+        if not isinstance(crosswalk, dict) or not crosswalk.get("path"):
+            raise ConfigError(f"config {config_path} crosswalk requires 'path'")
+        fill = crosswalk.get("fill")
+        if not isinstance(fill, list) or not fill:
+            raise ConfigError(f"config {config_path} crosswalk requires a 'fill' list")
+        crosswalk = {
+            "path": (config_path.parent / crosswalk["path"]).resolve(),
+            "fill": fill,
+        }
     return {
+        "crosswalk": crosswalk,
         "baseDir": config_path.resolve().parent,
         "mappingPath": (config_path.parent / mapping_name).resolve(),
         "outputDir": output_dir.resolve(),
@@ -408,6 +420,90 @@ def _detect_conflicts(con) -> None:
         + "; ".join(details)
         + suffix
     )
+
+
+def _apply_crosswalk(con, crosswalk: dict) -> dict:
+    """Merge reviewed record pairs that two sources publish under different ids.
+
+    The primary record keeps its id and every value it records; only its blank
+    `fill` fields take the secondary's value. The secondary's whole record stays
+    on the merged one as `secondaryRecord`, with the filled fields named, so no
+    disagreement is resolved out of sight. A pair the current records cannot
+    satisfy fails the build: the crosswalk is stale and needs regenerating.
+    """
+    path = crosswalk["path"]
+    if not path.is_file():
+        raise ConfigError(f"crosswalk not found: {path}")
+    columns = [row[0] for row in con.execute("DESCRIBE final").fetchall()]
+    unknown = [f for f in crosswalk["fill"] if f not in columns or f.endswith("Id")]
+    if unknown:
+        raise ConfigError(f"crosswalk cannot fill: {', '.join(unknown)}")
+    con.execute(
+        'CREATE TABLE crosswalk AS SELECT "primaryId", "secondaryId" FROM read_csv('
+        f"{_quote_literal(str(path))}, header = true, all_varchar = true)"
+    )
+    stale = [
+        row[0]
+        for row in con.execute(
+            'SELECT id FROM (SELECT unnest(["primaryId", "secondaryId"]) AS id '
+            'FROM crosswalk) LEFT JOIN final ON final."facilityId" = id '
+            'GROUP BY id HAVING count(*) > 1 OR count(final."facilityId") = 0 '
+            "ORDER BY id"
+        ).fetchall()
+    ]
+    if stale:
+        raise BuildError(
+            f"crosswalk {path.name} is stale: {len(stale)} ids are missing from the "
+            f"sources or paired twice (first: {', '.join(map(str, stale[:3]))})"
+        )
+
+    def blank(side: str, field: str) -> str:
+        return f"coalesce(CAST({side}.{_quote_ident(field)} AS VARCHAR), '') = ''"
+
+    def filled(field: str) -> str:
+        return f"{blank('p', field)} AND NOT ({blank('s', field)})"
+
+    replacements = ", ".join(
+        f"CASE WHEN {filled(field)} THEN s.{_quote_ident(field)} "
+        f"ELSE p.{_quote_ident(field)} END AS {_quote_ident(field)}"
+        for field in crosswalk["fill"]
+    )
+    secondary = ", ".join(
+        f"{_quote_ident(column)} := s.{_quote_ident(column)}" for column in columns
+    )
+    names = ", ".join(
+        f"CASE WHEN {filled(field)} THEN {_quote_literal(field)} END"
+        for field in crosswalk["fill"]
+    )
+    con.execute(
+        f"CREATE TABLE merged AS SELECT p.* REPLACE ({replacements}), "
+        'CASE WHEN s."facilityId" IS NOT NULL THEN struct_pack('
+        f'{secondary}, "filledFields" := list_filter([{names}], x -> x IS NOT NULL)'
+        ') END AS "secondaryRecord" FROM final p '
+        'LEFT JOIN crosswalk c ON c."primaryId" = p."facilityId" '
+        'LEFT JOIN final s ON s."facilityId" = c."secondaryId" '
+        'WHERE p."facilityId" NOT IN (SELECT "secondaryId" FROM crosswalk) '
+        'ORDER BY p."facilityId"'
+    )
+    outcomes = {
+        field: con.execute(
+            "SELECT count(*) FILTER (WHERE list_contains("
+            f'"secondaryRecord"."filledFields", {_quote_literal(field)})), '
+            f"count(*) FILTER (WHERE NOT ({blank('merged', field)}) AND "
+            f"coalesce(CAST(\"secondaryRecord\".{_quote_ident(field)} AS VARCHAR), '')"
+            f" NOT IN ('', CAST({_quote_ident(field)} AS VARCHAR))) FROM merged"
+        ).fetchone()
+        for field in crosswalk["fill"]
+    }
+    con.execute("DROP TABLE final")
+    con.execute("ALTER TABLE merged RENAME TO final")
+    return {
+        "path": path.name,
+        "sha256": sha256_file(path),
+        "pairs": _scalar(con, "SELECT count(*) FROM crosswalk"),
+        "filled": {field: counts[0] for field, counts in outcomes.items()},
+        "differing": {field: counts[1] for field, counts in outcomes.items()},
+    }
 
 
 def build_config(config_path) -> dict:
@@ -561,6 +657,15 @@ def build_config(config_path) -> dict:
             con, f"SELECT count(*) FROM classified WHERE __status = '{STATUS_UNMAPPED}'"
         )
 
+        crosswalk_report = None
+        if config["crosswalk"] is not None:
+            crosswalk_report = _apply_crosswalk(con, config["crosswalk"])
+            unmapped_count = _scalar(
+                con,
+                "SELECT count(*) FROM final "
+                "WHERE latitude IS NULL OR longitude IS NULL",
+            )
+
         output_dir.mkdir(parents=True, exist_ok=True)
         parquet_path = output_dir / artifacts["parquet"]
         con.execute(
@@ -583,9 +688,13 @@ def build_config(config_path) -> dict:
         "rejected": rejected_count,
         "equivalentDuplicates": int(equivalent_duplicates),
     }
+    if crosswalk_report is not None:
+        counts["merged"] = crosswalk_report["pairs"]
 
     for record in records:
-        record["sourceUrl"] = receipts_by_id[record["sourceId"]]["sourceUrl"]
+        for entry in (record, record.get("secondaryRecord")):
+            if entry is not None:
+                entry["sourceUrl"] = receipts_by_id[entry["sourceId"]]["sourceUrl"]
 
     json_path = output_dir / artifacts["json"]
     write_json_canonical(json_path, records)
@@ -669,6 +778,8 @@ def build_config(config_path) -> dict:
     }
     if extras:
         quality_report["coercedIntegerFailures"] = coerced_failures
+    if crosswalk_report is not None:
+        quality_report["crosswalk"] = crosswalk_report
     quality_path = output_dir / artifacts["qualityReport"]
     write_json_canonical(quality_path, quality_report)
 

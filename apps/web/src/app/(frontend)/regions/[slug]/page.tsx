@@ -129,7 +129,7 @@ export default async function RegionHubPage({ params }: Args) {
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Button asChild size="sm">
-                <a href={`/?region=${encodeURIComponent(region.recordedValues[0])}`}>
+                <a href={`/?region=${encodeURIComponent(region.slug)}`}>
                   Explore {region.shortLabel} on map
                   <ArrowRight aria-hidden="true" />
                 </a>

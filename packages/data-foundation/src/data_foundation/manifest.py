@@ -95,12 +95,14 @@ def verify_manifest(manifest_path: Path, allow_missing_artifacts: bool = False) 
     counts = manifest.get("rowCounts", {})
     input_rows = int(counts.get("input", 0))
     duplicates = int(counts.get("equivalentDuplicates", 0))
+    merged = int(counts.get("merged", 0))
     published = int(counts.get("published", 0))
     rejected = int(counts.get("rejected", 0))
-    if input_rows - duplicates != published + rejected:
+    if input_rows - duplicates - merged != published + rejected:
         raise VerificationError(
             "rowCounts equation failed: "
-            f"input({input_rows}) - equivalentDuplicates({duplicates}) != "
+            f"input({input_rows}) - equivalentDuplicates({duplicates}) "
+            f"- merged({merged}) != "
             f"published({published}) + rejected({rejected})"
         )
     return {

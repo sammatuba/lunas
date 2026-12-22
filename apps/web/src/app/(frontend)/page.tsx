@@ -15,6 +15,7 @@ import { JsonLd } from '@/components/JsonLd'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { FACILITY_CATEGORIES } from '@/utilities/categories'
 import { buildWebsiteJsonLd, siteUrl } from '@/utilities/facilitySeo'
+import { canonicalRegionCounts } from '@/utilities/regions'
 import { loadRegistrySummary } from '@/utilities/registrySummary'
 
 // Authored general guidance about the Philippine hospital level-of-care
@@ -110,7 +111,7 @@ export default async function LandingPage() {
                     Regions
                   </dt>
                   <dd className="mt-1 text-xl font-semibold tabular-nums">
-                    {(totals?.regions ?? 0).toLocaleString('en-PH')}
+                    {canonicalRegionCounts(summary?.regions ?? []).length.toLocaleString('en-PH')}
                   </dd>
                 </div>
               </dl>

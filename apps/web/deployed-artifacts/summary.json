@@ -1,7 +1,7 @@
 {
- "builtAt": "2026-11-09T22:46:59Z",
+ "builtAt": "2026-12-22T12:12:40Z",
  "totals": {
-  "facilities": 17627,
+  "facilities": 14746,
   "withCoordinates": 1406,
   "categories": 26,
   "regions": 20
@@ -10,24 +10,24 @@
   {
    "slug": "hospitals",
    "label": "Hospitals",
-   "count": 3316,
+   "count": 2556,
    "categories": [
     {
      "slug": "hospital",
      "label": "Hospital",
-     "count": 3316
+     "count": 2556
     }
    ]
   },
   {
    "slug": "emergency",
    "label": "Animal bite & emergency",
-   "count": 1763,
+   "count": 1755,
    "categories": [
     {
      "slug": "animal-bite",
      "label": "Animal bite",
-     "count": 1694
+     "count": 1687
     },
     {
      "slug": "ambulance",
@@ -39,7 +39,7 @@
   {
    "slug": "everyday",
    "label": "Everyday care",
-   "count": 7089,
+   "count": 7068,
    "categories": [
     {
      "slug": "yakap",
@@ -54,7 +54,7 @@
     {
      "slug": "dental",
      "label": "Dental",
-     "count": 687
+     "count": 683
     },
     {
      "slug": "optometry",
@@ -66,7 +66,7 @@
   {
    "slug": "mother-child",
    "label": "Mother & child",
-   "count": 5711,
+   "count": 3683,
    "categories": [
     {
      "slug": "maternity",
@@ -81,7 +81,7 @@
     {
      "slug": "antenatal",
      "label": "Antenatal ultrasound",
-     "count": 1908
+     "count": 3221
     },
     {
      "slug": "transvaginal-ultrasound",
@@ -96,7 +96,7 @@
     {
      "slug": "family-planning",
      "label": "Family planning",
-     "count": 1465
+     "count": 1464
     },
     {
      "slug": "malnutrition",
@@ -135,7 +135,7 @@
   {
    "slug": "infectious",
    "label": "Infectious disease",
-   "count": 2235,
+   "count": 2232,
    "categories": [
     {
      "slug": "tb-dots",
@@ -167,7 +167,7 @@
   {
    "slug": "diagnostics",
    "label": "Lab, tests & procedures",
-   "count": 886,
+   "count": 884,
    "categories": [
     {
      "slug": "clinical-laboratory",
@@ -190,71 +190,71 @@
  "regions": [
   {
    "region": "AUTONOMOUS REGION IN MUSLIM MINDANAO (ARMM)",
-   "count": 466
+   "count": 380
   },
   {
    "region": "CORDILLERA ADMINISTRA TIVE REGION (CAR)",
-   "count": 556
+   "count": 33
   },
   {
    "region": "CORDILLERA ADMINISTRATIVE REGION (CAR)",
-   "count": 1
+   "count": 384
   },
   {
    "region": "NATIONAL CAPITAL REGION (NCR)",
-   "count": 2481
+   "count": 2352
   },
   {
    "region": "REGION I (ILOCOS REGION)",
-   "count": 726
+   "count": 663
   },
   {
    "region": "REGION II (CAGAYAN VALLEY)",
-   "count": 1079
+   "count": 544
   },
   {
    "region": "REGION III (CENTRAL LUZON)",
-   "count": 2066
+   "count": 1924
   },
   {
    "region": "REGION IV-A (CALABAR ZON)",
-   "count": 1949
+   "count": 227
   },
   {
    "region": "REGION IV-A (CALABARZON)",
-   "count": 3
+   "count": 1314
   },
   {
    "region": "REGION IV-B (MIMAROPA)",
-   "count": 961
+   "count": 692
   },
   {
    "region": "REGION IX (ZAMBOANGA PENINSULA)",
-   "count": 551
+   "count": 481
   },
   {
    "region": "REGION V (BICOL REGION)",
-   "count": 735
+   "count": 686
   },
   {
    "region": "REGION VI (WESTERN VISAYAS)",
-   "count": 1045
+   "count": 877
   },
   {
    "region": "REGION VII (CENTRAL VISAYAS)",
-   "count": 1307
+   "count": 971
   },
   {
    "region": "REGION VIII (EASTERN VISAYAS)",
-   "count": 835
+   "count": 799
   },
   {
    "region": "REGION X (NORTHERN MINDANAO)",
-   "count": 1012
+   "count": 736
   },
   {
    "region": "REGION XI (DAVAO REGION)",
-   "count": 677
+   "count": 626
   },
   {
    "region": "REGION XII (SOCCSKSA RGEN)",
@@ -262,11 +262,11 @@
   },
   {
    "region": "REGION XII (SOCCSKSARGEN)",
-   "count": 589
+   "count": 543
   },
   {
    "region": "REGION XIII (CARAGA)",
-   "count": 513
+   "count": 439
   }
  ]
 }

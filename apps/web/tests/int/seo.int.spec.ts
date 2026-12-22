@@ -358,7 +358,7 @@ describe('deploy URL guard', () => {
 })
 
 describe('SEO hub builders and canonical regions', () => {
-  it('maps recorded PDF line-wrap region variants onto their canonical region hub', () => {
+  it('maps misspelled recorded region variants onto their canonical region hub', () => {
     expect(CANONICAL_REGIONS).toHaveLength(17)
     expect(regionForRecordedValue('REGION IV-A (CALABAR ZON)')?.slug).toBe('calabarzon')
     expect(regionForRecordedValue('REGION IV-A (CALABARZON)')?.slug).toBe('calabarzon')

@@ -24,7 +24,7 @@ Use root `mise run` entrypoints only (kept in lockstep with `mise.toml` and `scr
 - Web lane: `web:dev`, `web:review`, `web:deploy`
 - MCP lane: `mcp:seed`, `mcp:dev`, `mcp:deploy`
 - OG lane: `og:dev`, `og:deploy`
-- Data lane: `data:fixture`, `data:build`
+- Data lane: `data:fixture`, `data:match`, `data:build`
 
 `mise run check` is the fast deterministic gate. `mise run verify` is the production browser and Lighthouse gate.
 

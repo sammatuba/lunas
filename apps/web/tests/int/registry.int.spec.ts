@@ -9,7 +9,7 @@ import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
 /**
  * Integration tests against the real built artifacts (the production data
  * plane): the provenance chain, the registry contract, and the deterministic
- * featured-rotation behavior over the full 17,627-row dataset — the same rows
+ * featured-rotation behavior over the full dataset — the same rows
  * the static site serves.
  */
 

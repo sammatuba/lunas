@@ -28,6 +28,7 @@ import {
   siteUrl,
 } from '@/utilities/facilitySeo'
 import { regionForRecordedValue } from '@/utilities/regions'
+import { philHealthFilledLabels, philHealthNote } from '@/utilities/secondaryRecord'
 
 type Args = {
   params: Promise<{ facilityId: string }>
@@ -80,6 +81,12 @@ function parseAccreditations(value: string | null | undefined): Array<{
     }
   }
   return pairs
+}
+
+function PhilHealthNote({ children }: { children: string | null }) {
+  return children ? (
+    <span className="mt-0.5 block text-xs text-muted-foreground">{children}</span>
+  ) : null
 }
 
 function googleMapsSearchUrl(query: string): string {
@@ -235,13 +242,19 @@ export default async function FacilityDetailPage({ params }: Args) {
               {facility.serviceCapability !== null ? (
                 <div className="grid grid-cols-[9rem_1fr] gap-2">
                   <dt className="text-muted-foreground">Service capability</dt>
-                  <dd>{facility.serviceCapability}</dd>
+                  <dd>
+                    {facility.serviceCapability}
+                    <PhilHealthNote>{philHealthNote(facility, 'serviceCapability')}</PhilHealthNote>
+                  </dd>
                 </div>
               ) : null}
               {facility.bedCapacity !== null ? (
                 <div className="grid grid-cols-[9rem_1fr] gap-2">
                   <dt className="text-muted-foreground">Bed capacity</dt>
-                  <dd>{facility.bedCapacity}</dd>
+                  <dd>
+                    {facility.bedCapacity}
+                    <PhilHealthNote>{philHealthNote(facility, 'bedCapacity')}</PhilHealthNote>
+                  </dd>
                 </div>
               ) : null}
               {facility.phone ? (
@@ -255,6 +268,7 @@ export default async function FacilityDetailPage({ params }: Args) {
                       <Phone aria-hidden="true" className="size-4" />
                       {facility.phone}
                     </a>
+                    <PhilHealthNote>{philHealthNote(facility, 'phone')}</PhilHealthNote>
                   </dd>
                 </div>
               ) : null}
@@ -298,18 +312,29 @@ export default async function FacilityDetailPage({ params }: Args) {
                 {facility.serviceCapability !== null ? (
                   <div className="grid grid-cols-[9rem_1fr] gap-2">
                     <dt className="text-muted-foreground">Service capability</dt>
-                    <dd>{facility.serviceCapability}</dd>
+                    <dd>
+                      {facility.serviceCapability}
+                      <PhilHealthNote>
+                        {philHealthNote(facility, 'serviceCapability')}
+                      </PhilHealthNote>
+                    </dd>
                   </div>
                 ) : null}
                 {facility.bedCapacity !== null ? (
                   <div className="grid grid-cols-[9rem_1fr] gap-2">
                     <dt className="text-muted-foreground">Bed capacity</dt>
-                    <dd>{facility.bedCapacity}</dd>
+                    <dd>
+                      {facility.bedCapacity}
+                      <PhilHealthNote>{philHealthNote(facility, 'bedCapacity')}</PhilHealthNote>
+                    </dd>
                   </div>
                 ) : null}
                 <div className="grid grid-cols-[9rem_1fr] gap-2">
                   <dt className="text-muted-foreground">Address</dt>
-                  <dd>{facility.address || 'Not recorded'}</dd>
+                  <dd>
+                    {facility.address || 'Not recorded'}
+                    <PhilHealthNote>{philHealthNote(facility, 'address')}</PhilHealthNote>
+                  </dd>
                 </div>
                 <div className="grid grid-cols-[9rem_1fr] gap-2">
                   <dt className="text-muted-foreground">Barangay</dt>
@@ -317,11 +342,17 @@ export default async function FacilityDetailPage({ params }: Args) {
                 </div>
                 <div className="grid grid-cols-[9rem_1fr] gap-2">
                   <dt className="text-muted-foreground">City / Municipality</dt>
-                  <dd>{facility.cityMunicipality || 'Not recorded'}</dd>
+                  <dd>
+                    {facility.cityMunicipality || 'Not recorded'}
+                    <PhilHealthNote>{philHealthNote(facility, 'cityMunicipality')}</PhilHealthNote>
+                  </dd>
                 </div>
                 <div className="grid grid-cols-[9rem_1fr] gap-2">
                   <dt className="text-muted-foreground">Province</dt>
-                  <dd>{facility.province || 'Not recorded'}</dd>
+                  <dd>
+                    {facility.province || 'Not recorded'}
+                    <PhilHealthNote>{philHealthNote(facility, 'province')}</PhilHealthNote>
+                  </dd>
                 </div>
                 <div className="grid grid-cols-[9rem_1fr] gap-2">
                   <dt className="text-muted-foreground">Region</dt>
@@ -338,6 +369,7 @@ export default async function FacilityDetailPage({ params }: Args) {
                         <Phone aria-hidden="true" className="size-4" />
                         {facility.phone}
                       </a>
+                      <PhilHealthNote>{philHealthNote(facility, 'phone')}</PhilHealthNote>
                     </dd>
                   </div>
                 ) : null}
@@ -353,6 +385,7 @@ export default async function FacilityDetailPage({ params }: Args) {
                         <Mail aria-hidden="true" className="size-4" />
                         {facility.email}
                       </a>
+                      <PhilHealthNote>{philHealthNote(facility, 'email')}</PhilHealthNote>
                     </dd>
                   </div>
                 ) : null}
@@ -395,13 +428,33 @@ export default async function FacilityDetailPage({ params }: Args) {
                 rel="nofollow"
                 target="_blank"
               >
-                This facility&rsquo;s source
+                {facility.secondaryRecord ? 'DOH source' : 'This facility\u2019s source'}
               </a>
+              {facility.secondaryRecord ? (
+                <>
+                  {' · '}
+                  <a
+                    className="underline underline-offset-4"
+                    href={facility.secondaryRecord.sourceUrl}
+                    rel="nofollow"
+                    target="_blank"
+                  >
+                    PhilHealth source
+                  </a>
+                </>
+              ) : null}
               {' · '}
               <a className="underline underline-offset-4" href="/about">
                 Full data provenance
               </a>
               . Contact the facility to confirm details before traveling.
+              {facility.secondaryRecord ? (
+                <span className="mt-2 block">
+                  DOH and PhilHealth both record this facility (PhilHealth list entry{' '}
+                  {facility.secondaryRecord.facilityId}). DOH values come first; PhilHealth supplies{' '}
+                  {new Intl.ListFormat('en-PH').format(philHealthFilledLabels(facility))}.
+                </span>
+              ) : null}
             </p>
           </div>
         </section>

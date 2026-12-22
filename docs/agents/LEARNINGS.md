@@ -199,3 +199,11 @@ Entry format (one `##` block per learning):
 - Resolution: `perf-audit.sh` evaluates budgets against a fresh `runs/<ts>/` directory and `/` budgets explicitly account for the boot-inclusive total.
 - Guardrail: check — scripts/perf-audit.sh
 - Status: automated
+
+## L-034: A list extractor must prove it read the whole list
+- Date: 2026-12-22
+- Symptom: The antenatal list published 1,908 of its 3,221 rows, none with a province, so each became a duplicate facility.
+- Root cause: Section headers split that PDF's tables, the lower pieces repeat no column header, and the parser skipped them with only a diagnostic line.
+- Resolution: `extract_lists.py` reads split and overflow tables by their own headers and writes nothing unless rows run 1..N with a region and province.
+- Guardrail: check — apps/web/scripts/philhealth/test_extract_lists.py
+- Status: automated

@@ -11,8 +11,11 @@ Identity policy (documented for the receipt):
 - The PhilHealth lists record no facility identifiers, so a deterministic id
   is derived from the normalized facility name + municipality + province
   (PH + 10 hex chars of sha1). Rows in different lists that share that key are
-  the same facility and merge; rows within one list that share the key are
-  ambiguous (possible branches) and never merge with anything.
+  the same facility and merge. When one list repeats a key (possible
+  branches), that key's rows merge only where the street address also matches,
+  and the id gains a suffix derived from that address. An address one list
+  still repeats with different facts is never merged: its rows stay separate
+  and are numbered. The same row printed twice counts once and is reported.
 - Core fields of a merged record come from the highest-priority list that
   records them (priority: the facility-class lists first, program lists last).
   Every parsed row (before merging) is preserved in rows.csv for review.
@@ -22,7 +25,13 @@ Identity policy (documented for the receipt):
 
 Usage:
     uv run --with pdfplumber python extract_lists.py \
-        --pdfs-dir <dir with the 26 PDFs> --out-dir <raw capture dir> [--scan]
+        --pdfs-dir <dir with the 26 PDFs> --out-dir <new raw capture dir> \
+        [--prior-receipt <receipt.json>] [--scan]
+
+--prior-receipt re-derives an existing capture: every PDF must match the hash
+in that receipt, and its retrievedAt is kept (nothing was fetched again).
+Each list numbers its rows, so a run whose parsed rows are not exactly 1..N
+fails before anything is written.
 
 --scan prints every distinct section line (region/province headers) found so
 the vocabulary below can be verified against the source before a full run.
@@ -38,11 +47,11 @@ import re
 import sys
 import unicodedata
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pdfplumber
 
 INDEX_URL = (
     "https://www.philhealth.gov.ph/partners/providers/facilities/accredited/"
@@ -90,12 +99,13 @@ LISTS = [
 ]
 LIST_PRIORITY = {slug: i for i, (slug, _, _) in enumerate(LISTS)}
 
-# PhilHealth region header -> the exact NHFR region string already published by
-# the registry (filter values must not fork). NHFR's own typos are preserved
-# verbatim on the right-hand side. NEGROS ISLAND REGION has no NHFR equivalent
-# in the current capture and is kept verbatim.
+# PhilHealth region header -> the correctly spelled NHFR region name. NHFR's
+# hospital capture misspells three of these; PhilHealth does not, so its rows
+# never inherit the typo (consumers group spellings by canonical region).
+# NEGROS ISLAND REGION has no NHFR equivalent in the current capture and is
+# kept verbatim.
 REGION_MAP = {
-    "CORDILLERA ADMINISTRATIVE REGION": "CORDILLERA ADMINISTRA TIVE REGION (CAR)",
+    "CORDILLERA ADMINISTRATIVE REGION": "CORDILLERA ADMINISTRATIVE REGION (CAR)",
     "NATIONAL CAPITAL REGION": "NATIONAL CAPITAL REGION (NCR)",
     "NATIONAL CAPITAL REGION & RIZAL": "NATIONAL CAPITAL REGION (NCR)",
     "ILOCOS REGION": "REGION I (ILOCOS REGION)",
@@ -104,8 +114,8 @@ REGION_MAP = {
     "REGION II": "REGION II (CAGAYAN VALLEY)",
     "CENTRAL LUZON": "REGION III (CENTRAL LUZON)",
     "REGION III": "REGION III (CENTRAL LUZON)",
-    "CALABARZON": "REGION IV-A (CALABAR ZON)",
-    "REGION IV-A": "REGION IV-A (CALABAR ZON)",
+    "CALABARZON": "REGION IV-A (CALABARZON)",
+    "REGION IV-A": "REGION IV-A (CALABARZON)",
     "MIMAROPA": "REGION IV-B (MIMAROPA)",
     "REGION IV-B": "REGION IV-B (MIMAROPA)",
     "BICOL REGION": "REGION V (BICOL REGION)",
@@ -278,6 +288,113 @@ def classify_section(label: str) -> tuple[str, str] | None:
     return None
 
 
+@dataclass
+class PageTable:
+    """One ruled table: cells and top edge per row, plus its column map."""
+
+    rows: list[list[str | None]]
+    tops: list[float]
+    header: dict[str, int]
+
+
+class LayoutError(ValueError):
+    """The PDF is laid out in a way this parser cannot read faithfully."""
+
+
+def _page_tables(page, where: str) -> list[PageTable]:
+    """A page's ruled tables. A table can be split part-way down the page; the
+    lower pieces repeat no header, so they take the page's own header, and only
+    when they have the same number of columns."""
+    tables: list[PageTable] = []
+    header: dict[str, int] | None = None
+    width = 0
+    for table in page.find_tables():
+        rows = table.extract()
+        own = _header_map(rows)
+        if own is not None:
+            header, width = own, len(rows[0])
+        elif header is None or len(rows[0]) != width:
+            raise LayoutError(f"{where}: table has no column header")
+        tables.append(PageTable(rows, [row.bbox[1] for row in table.rows], header))
+    return tables
+
+
+def _join_wide_page(left: list[PageTable], right: list[PageTable], where: str) -> None:
+    """Append the columns of a list printed too wide for one page. The overflow
+    page repeats the same grid, so rows pair by position on the page."""
+    if [len(t.tops) for t in left] != [len(t.tops) for t in right] or any(
+        abs(a - b) > 1
+        for lt, rt in zip(left, right)
+        for a, b in zip(lt.tops, rt.tops)
+    ):
+        raise LayoutError(f"{where}: overflow page does not line up with its rows")
+    for lt, rt in zip(left, right):
+        width = len(lt.rows[0])
+        lt.header = lt.header | {k: width + i for k, i in rt.header.items()}
+        lt.rows = [a + b for a, b in zip(lt.rows, rt.rows)]
+
+
+def _lines_outside_tables(page) -> list[tuple[float, str]]:
+    """Section headers a split table leaves outside its ruled pieces. Text below
+    the last table counts only when it is a known section name; the rest of
+    what is printed there is the page footer."""
+    boxes = [table.bbox for table in page.find_tables()]
+    lines = []
+    for line in page.extract_text_lines(return_chars=False):
+        middle = (line["top"] + line["bottom"]) / 2
+        text = line["text"].strip()
+        if not boxes or middle < boxes[0][1]:
+            continue
+        if any(top <= middle <= bottom for _, top, _, bottom in boxes):
+            continue
+        if middle < boxes[-1][3] or classify_section(text) is not None:
+            lines.append((line["top"], text))
+    return lines
+
+
+def _read_pages(pdf, name: str) -> list[list[tuple[float, list, dict]]]:
+    """Every page as (top, cells, header) rows in reading order."""
+    pages = [
+        (_page_tables(page, f"{name} page {number}"), page)
+        for number, page in enumerate(pdf.pages, start=1)
+    ]
+    main = [entry for entry in pages if entry[0] and "name" in entry[0][0].header]
+    overflow = [entry for entry in pages if entry[0] and "name" not in entry[0][0].header]
+    if overflow:
+        if pages != main + overflow or len(main) != len(overflow):
+            raise LayoutError(f"{name}: overflow pages do not pair with list pages")
+        for number, (entry, extra) in enumerate(zip(main, overflow), start=1):
+            _join_wide_page(entry[0], extra[0], f"{name} page {number}")
+    result = []
+    for tables, page in main:
+        rows = [
+            (top, cells, table.header)
+            for table in tables
+            for top, cells in zip(table.tops, table.rows)
+        ]
+        header = tables[0].header
+        blank = [""] * (len(tables[0].rows[0]) - 1)
+        rows += [(top, [text, *blank], header) for top, text in _lines_outside_tables(page)]
+        result.append(sorted(rows, key=lambda row: row[0]))
+    return result
+
+
+def check_complete(rows: list[ParsedRow], diag: dict) -> list[str]:
+    """Problems that mean the parsed rows are not the whole printed list."""
+    numbers = sorted(int(row.row_number) for row in rows if row.row_number)
+    problems = [f"{diag['file']}: {entry}" for entry in diag["skipped_rows"]]
+    if numbers != list(range(1, len(rows) + 1)):
+        last = numbers[-1] if numbers else 0
+        problems.append(f"{diag['file']}: parsed {len(rows)} rows, numbering ends at {last}")
+    unplaced = [row.name for row in rows if not (row.region_raw and row.province_raw)]
+    if unplaced:
+        problems.append(
+            f"{diag['file']}: {len(unplaced)} rows have no region or province, "
+            f"first {unplaced[0]!r}"
+        )
+    return problems
+
+
 def parse_pdf(path: Path, slug: str) -> tuple[list[ParsedRow], dict]:
     """Parse one list PDF into rows plus a diagnostics dict."""
     rows: list[ParsedRow] = []
@@ -297,46 +414,57 @@ def parse_pdf(path: Path, slug: str) -> tuple[list[ParsedRow], dict]:
     region = ""
     province = ""
     last_row: ParsedRow | None = None
+    import pdfplumber  # Only parsing needs it; the merge rules stay importable.
+
     with pdfplumber.open(path) as pdf:
         diag["pages"] = len(pdf.pages)
         for page in pdf.pages:
             text = page.extract_text() or ""
-            if not diag["updated_at"]:
-                match = re.search(r"Updated as of (\w+ \d{1,2}, \d{4})", text)
-                if match:
-                    parsed = datetime.strptime(match.group(1), "%B %d, %Y")
-                    diag["updated_at"] = (
-                        parsed.strftime("%Y-%m-%dT00:00:00Z")
-                    )
-            for table in page.find_tables():
-                cells_rows = table.extract()
-                header_map = _header_map(cells_rows)
-                for values in cells_rows:
-                    cells = [(c or "").strip() for c in values]
-                    nonempty = [c for c in cells if c]
-                    if not nonempty or _is_header_row(cells):
-                        continue
-                    if header_map is None:
-                        diag["skipped_rows"].append(
-                            f"{path.name}: no header map, row skipped: {nonempty[:2]!r}"
-                        )
-                        continue
+            match = re.search(r"Updated as of (\w+ \d{1,2}, \d{4})", text)
+            if match:
+                parsed = datetime.strptime(match.group(1), "%B %d, %Y")
+                diag["updated_at"] = parsed.strftime("%Y-%m-%dT00:00:00Z")
+                break
+        for page_rows in _read_pages(pdf, path.name):
+            for _, values, header_map in page_rows:
+                cells = [(c or "").strip() for c in values]
+                nonempty = [c for c in cells if c]
+                if not nonempty or _is_header_row(cells):
+                    continue
 
-                    def cell(logical: str) -> str:
-                        idx = header_map.get(logical)
-                        if idx is None or idx >= len(cells):
-                            return ""
-                        return cells[idx]
+                def cell(logical: str) -> str:
+                    idx = header_map.get(logical)
+                    if idx is None or idx >= len(cells):
+                        return ""
+                    return cells[idx]
 
-                    # section line: a single nonempty cell that is not a data
-                    # value column (regions/provinces span the row)
-                    is_data_row = any(
-                        cell(logical)
-                        for logical in ("name", "expire", "sec", "phone", "email")
-                    )
-                    if not is_data_row and len(nonempty) == 1:
-                        label = re.sub(r"\s+", " ", nonempty[0]).strip()
-                        classified = classify_section(label)
+                # section line: a single nonempty cell that is not a data
+                # value column (regions/provinces span the row)
+                is_data_row = any(
+                    cell(logical)
+                    for logical in ("name", "expire", "sec", "phone", "email")
+                )
+                if not is_data_row and len(nonempty) == 1:
+                    label = re.sub(r"\s+", " ", nonempty[0]).strip()
+                    classified = classify_section(label)
+                    if classified is not None:
+                        kind, value = classified
+                        if kind == "region":
+                            region = value
+                            province = ""
+                        elif value:
+                            province = value
+                        continue
+                    # a one-cell row that is not a section header: either
+                    # a cell continuation the table splitter orphaned, or
+                    # a section header that swallowed a neighboring
+                    # fragment across a page break — decide per line
+                    handled = False
+                    for line in nonempty[0].split("\n"):
+                        line = line.strip()
+                        if not line:
+                            continue
+                        classified = classify_section(line)
                         if classified is not None:
                             kind, value = classified
                             if kind == "region":
@@ -344,89 +472,76 @@ def parse_pdf(path: Path, slug: str) -> tuple[list[ParsedRow], dict]:
                                 province = ""
                             elif value:
                                 province = value
+                            handled = True
                             continue
-                        # a one-cell row that is not a section header: either
-                        # a cell continuation the table splitter orphaned, or
-                        # a section header that swallowed a neighboring
-                        # fragment across a page break — decide per line
-                        handled = False
-                        for line in nonempty[0].split("\n"):
-                            line = line.strip()
-                            if not line:
-                                continue
-                            classified = classify_section(line)
-                            if classified is not None:
-                                kind, value = classified
-                                if kind == "region":
-                                    region = value
-                                    province = ""
-                                elif value:
-                                    province = value
-                                handled = True
-                                continue
-                            if line.endswith(",") and last_row is not None:
-                                current = last_row.street
-                                if current.endswith(","):
-                                    last_row.street = f"{line} {current}".strip()
-                                else:
-                                    last_row.street = f"{current} {line}".strip()
-                                diag["attached_continuations"] += 1
-                                handled = True
-                                continue
-                            diag["unmatched_sections"][line] += 1
-                        if handled:
+                        if line.endswith(",") and last_row is not None:
+                            current = last_row.street
+                            if current.endswith(","):
+                                last_row.street = f"{line} {current}".strip()
+                            else:
+                                last_row.street = f"{current} {line}".strip()
+                            diag["attached_continuations"] += 1
+                            handled = True
                             continue
-                        diag["unmatched_sections"][label] += 1
+                        diag["unmatched_sections"][line] += 1
+                    if handled:
                         continue
-                    if not is_data_row:
-                        for value in nonempty:
-                            diag["unmatched_sections"][value[:60]] += 1
-                        continue
+                    diag["unmatched_sections"][label] += 1
+                    continue
+                if not is_data_row:
+                    for value in nonempty:
+                        diag["unmatched_sections"][value[:60]] += 1
+                    continue
 
-                    name_idx = header_map.get("name")
-                    row_number = ""
-                    if name_idx and name_idx > 0:
-                        candidate = cells[name_idx - 1]
-                        if ROW_NUM_RE.match(candidate):
-                            row_number = candidate
-                    row = ParsedRow(
-                        list_slug=slug,
-                        list_file=path.name,
-                        region_raw=region,
-                        province_raw=province,
-                        name=join_text_cell(cell("name")),
-                        beds=join_text_cell(cell("beds")),
-                        cat=join_text_cell(cell("cat")),
-                        phone=join_text_cell(cell("phone")),
-                        email=join_email_cell(cell("email")),
-                        street=join_text_cell(cell("street")),
-                        municipality=join_text_cell(cell("municipality")),
-                        expire=join_text_cell(cell("expire")),
-                        sec=join_text_cell(cell("sec")),
-                        row_number=row_number,
-                        updated_at=diag["updated_at"],
+                name_idx = header_map.get("name")
+                row_number = ""
+                if name_idx and name_idx > 0:
+                    candidate = cells[name_idx - 1]
+                    if ROW_NUM_RE.match(candidate):
+                        row_number = candidate
+                row = ParsedRow(
+                    list_slug=slug,
+                    list_file=path.name,
+                    region_raw=region,
+                    province_raw=province,
+                    name=join_text_cell(cell("name")),
+                    beds=join_text_cell(cell("beds")),
+                    cat=join_text_cell(cell("cat")),
+                    phone=join_text_cell(cell("phone")),
+                    email=join_email_cell(cell("email")),
+                    street=join_text_cell(cell("street")),
+                    municipality=join_text_cell(cell("municipality")),
+                    expire=join_text_cell(cell("expire")),
+                    sec=join_text_cell(cell("sec")),
+                    row_number=row_number,
+                    updated_at=diag["updated_at"],
+                )
+                if not row.name:
+                    diag["skipped_rows"].append(
+                        f"{path.name}: empty name, cells: {nonempty[:3]!r}"
                     )
-                    if not row.name:
-                        diag["skipped_rows"].append(
-                            f"{path.name}: empty name, cells: {nonempty[:3]!r}"
-                        )
-                        continue
-                    rows.append(row)
-                    last_row = row
-                    tag = f"{path.name}#{row.row_number or len(rows)}"
-                    if row.email and ";" not in row.email and not EMAIL_RE.match(row.email):
-                        diag["bad_emails"].append(f"{tag}: {row.email!r}")
-                    if "sec" in header_map and row.sec.strip().upper() not in ("G", "P"):
-                        diag["bad_sec"].append(f"{tag}: {row.sec!r}")
-                    if not row.municipality:
-                        diag["missing_muni"].append(f"{tag}: {row.name!r}")
-                    if "expire" in header_map and not DATE_RE.match(row.expire):
-                        diag["bad_dates"].append(f"{tag}: {row.expire!r}")
+                    continue
+                rows.append(row)
+                last_row = row
+                tag = f"{path.name}#{row.row_number or len(rows)}"
+                if row.email and ";" not in row.email and not EMAIL_RE.match(row.email):
+                    diag["bad_emails"].append(f"{tag}: {row.email!r}")
+                if "sec" in header_map and row.sec.strip().upper() not in ("G", "P"):
+                    diag["bad_sec"].append(f"{tag}: {row.sec!r}")
+                if not row.municipality:
+                    diag["missing_muni"].append(f"{tag}: {row.name!r}")
+                if "expire" in header_map and not DATE_RE.match(row.expire):
+                    diag["bad_dates"].append(f"{tag}: {row.expire!r}")
     return rows, diag
 
 
 def _is_header_row(cells: list[str]) -> bool:
-    return any("NAME OF HEALTH FACILITY" in c for c in cells)
+    """A header row names the facility column, or (on the overflow page of a
+    wide list) holds nothing but known column labels."""
+    labels = [re.sub(r"\s+", " ", c).strip().upper() for c in cells if c]
+    return any("NAME OF HEALTH FACILITY" in label for label in labels) or (
+        bool(labels) and all(label in HEADER_ALIASES for label in labels)
+    )
 
 
 def _header_map(cells_rows: list[list[str | None]]) -> dict[str, int] | None:
@@ -437,8 +552,7 @@ def _header_map(cells_rows: list[list[str | None]]) -> dict[str, int] | None:
                 label = re.sub(r"\s+", " ", (raw or "").strip()).upper()
                 if label in HEADER_ALIASES:
                     mapping[HEADER_ALIASES[label]] = idx
-            if "name" in mapping:
-                return mapping
+            return mapping
     return None
 
 
@@ -496,45 +610,93 @@ def _record(primary: ParsedRow, rows: list[ParsedRow], suffix: str) -> dict:
     }
 
 
+def _facts(row: ParsedRow) -> tuple[str, ...]:
+    """What a row states, ignoring its number and how it is punctuated."""
+    worded = (row.name, row.municipality, row.province_raw, row.street, row.phone, row.cat)
+    return (
+        row.list_slug,
+        *(norm_text(value).replace(" ", "") for value in worded),
+        row.email.lower(),
+        row.beds,
+        row.expire,
+        row.sec,
+    )
+
+
+def _list_repeats(rows: list[ParsedRow]) -> bool:
+    """Whether one list has several rows here that state different facts. The
+    same row printed twice is one accreditation, not a second branch."""
+    return len({row.list_slug for row in rows}) < len({_facts(row) for row in rows})
+
+
 def merge_rows(all_rows: list[ParsedRow]) -> tuple[list[dict], dict]:
     """Merge parsed rows into one record per facility identity.
 
-    Ambiguity rule: within a single list, two rows sharing an identity key
-    (possible branches) make the key ambiguous; ambiguous keys never merge
-    across lists — every row stays its own facility with a row-scoped id.
+    A key that one list repeats may name several branches, so its rows merge
+    only where the street address matches too. The id suffix comes from that
+    address, never from row order, so a refreshed list cannot hand an id to a
+    different branch. Rows a list repeats at one address stay separate.
     """
     by_key: dict[str, list[ParsedRow]] = defaultdict(list)
-    per_list_counts: dict[str, Counter] = defaultdict(Counter)
     for row in all_rows:
         by_key[row.identity_key].append(row)
-        per_list_counts[row.identity_key][row.list_slug] += 1
-    ambiguous = {
-        key
-        for key, counts in per_list_counts.items()
-        if any(count > 1 for count in counts.values())
-    }
 
     merged: list[dict] = []
-    suffix_counter: Counter = Counter()
-    for key, rows in by_key.items():
-        rows.sort(key=lambda r: (LIST_PRIORITY[r.list_slug], r.row_number))
-        if key in ambiguous:
-            for row in rows:
-                suffix_counter[key] += 1
-                merged.append(_record(row, [row], f"-{suffix_counter[key]}"))
+    split_keys = 0
+    unmerged: list[str] = []
+    seen: set[tuple[str, ...]] = set()
+    printed_twice: list[str] = []
+    for row in all_rows:
+        facts = _facts(row)
+        if facts in seen:
+            printed_twice.append(f"{row.list_file}#{row.row_number} {row.name}")
+        seen.add(facts)
+    for rows in by_key.values():
+        rows.sort(key=lambda r: (LIST_PRIORITY[r.list_slug], int(r.row_number or 0)))
+        if not _list_repeats(rows):
+            merged.append(_record(rows[0], rows, ""))
             continue
-        merged.append(_record(rows[0], rows, ""))
+        split_keys += 1
+        by_street: dict[str, list[ParsedRow]] = defaultdict(list)
+        for row in rows:
+            by_street[norm_text(row.street)].append(row)
+        for street, branch in by_street.items():
+            suffix = "-" + hashlib.sha1(street.encode("utf-8")).hexdigest()[:6].upper()
+            if street and not _list_repeats(branch):
+                merged.append(_record(branch[0], branch, suffix))
+                continue
+            unmerged.append(f"{branch[0].name} ({branch[0].municipality}): {len(branch)} rows")
+            merged.extend(
+                _record(row, [row], f"{suffix}-{number}")
+                for number, row in enumerate(branch, start=1)
+            )
     merged.sort(key=lambda record: record["facilityId"])
     stats = {
         "parsedRows": len(all_rows),
         "mergedFacilities": len(merged),
-        "ambiguousKeys": len(ambiguous),
+        "splitKeys": split_keys,
+        "unmerged": unmerged,
+        "printedTwice": printed_twice,
     }
     return merged, stats
 
 
+def prior_retrieved_at(receipt_path: Path, pdf_files: list[Path]) -> str:
+    """The original capture time, once every PDF is proven to be that capture."""
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    recorded = {entry["path"]: entry["sha256"] for entry in receipt["files"]}
+    for path in pdf_files:
+        if recorded.get(path.name) != hashlib.sha256(path.read_bytes()).hexdigest():
+            raise SystemExit(f"{path.name} does not match {receipt_path}")
+    return receipt["retrievedAt"]
+
+
 def write_receipt(
-    out_dir: Path, pdf_files: list[Path], notes: str, missing: list[str]
+    out_dir: Path,
+    pdf_files: list[Path],
+    notes: str,
+    missing: list[str],
+    retrieved_at: str | None,
 ) -> None:
     """Receipt covers the captured PDFs and the derived all.csv (sha256)."""
 
@@ -554,7 +716,8 @@ def write_receipt(
     receipt = {
         "sourceId": "philhealth-accredited-2026-11",
         "sourceUrl": INDEX_URL,
-        "retrievedAt": datetime.now(timezone.utc)
+        "retrievedAt": retrieved_at
+        or datetime.now(timezone.utc)
         .replace(microsecond=0)
         .isoformat()
         .replace("+00:00", "Z"),
@@ -580,6 +743,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pdfs-dir", required=True, type=Path)
     parser.add_argument("--out-dir", required=True, type=Path)
+    parser.add_argument("--prior-receipt", type=Path)
     parser.add_argument("--scan", action="store_true")
     args = parser.parse_args()
 
@@ -587,16 +751,20 @@ def main() -> int:
     all_diag: list[dict] = []
     missing: list[str] = []
     captured: list[Path] = []
+    slugs: list[str] = []
     for slug, filename, _ in LISTS:
         path = args.pdfs_dir / filename
         if not path.is_file():
             missing.append(f"{filename} ({slug}) — not captured")
             print(f"MISSING  {filename}", file=sys.stderr)
             continue
-        rows, diag = parse_pdf(path, slug)
+        captured.append(path)
+        slugs.append(slug)
+    with ProcessPoolExecutor(max_workers=6) as pool:
+        parsed = list(pool.map(parse_pdf, captured, slugs))
+    for slug, (rows, diag) in zip(slugs, parsed):
         all_rows.extend(rows)
         all_diag.append(diag)
-        captured.append(path)
         print(
             f"{slug:<24} {len(rows):>5} rows  "
             f"unmatched-sections: {sum(diag['unmatched_sections'].values())}  "
@@ -635,10 +803,26 @@ def main() -> int:
                 file=sys.stderr,
             )
 
+    problems = [
+        problem
+        for diag in all_diag
+        for problem in check_complete(
+            [row for row in all_rows if row.list_slug == diag["slug"]], diag
+        )
+    ]
+    if problems:
+        print("INCOMPLETE — nothing written:", *problems, sep="\n  ", file=sys.stderr)
+        return 1
+    retrieved_at = (
+        prior_retrieved_at(args.prior_receipt, captured) if args.prior_receipt else None
+    )
+
     merged, stats = merge_rows(all_rows)
     print(
         f"parsed={stats['parsedRows']} merged={stats['mergedFacilities']} "
-        f"ambiguous={stats['ambiguousKeys']}",
+        f"split-by-address={stats['splitKeys']}",
+        *(f"\n  UNMERGED {entry}" for entry in stats["unmerged"]),
+        *(f"\n  PRINTED TWICE {entry}" for entry in stats["printedTwice"]),
         file=sys.stderr,
     )
 
@@ -670,25 +854,22 @@ def main() -> int:
             writer.writerow({name: getattr(row, name) for name in row_fields})
 
     notes = (
-        "PhilHealth accredited-facility lists for CY 2026, one PDF per "
-        "accreditation package, linked from the index page. Captured files are "
-        "the 26 PDFs listed below plus the derived all.csv produced by "
-        "apps/health-facility-finder/scripts/philhealth/extract_lists.py "
-        "(ruled-table parse of each PDF; every pre-merge row preserved in "
-        "rows.csv beside this receipt). Each PDF title states the update date "
-        "published as sourceUpdatedAt. The lists record no facility "
-        "identifiers or coordinates: ids are derived (PH + sha1 of normalized "
-        "name+municipality+province), coordinates are left null, and rows in "
-        "different lists sharing that key merge into one facility with all "
-        "its accreditation categories; keys duplicated within one list are "
-        "ambiguous and never merge. Merged core fields come from the "
-        "highest-priority list recording them (facility-class lists first, "
-        "program lists last); SEC G/P maps to Government/Private. The Birthing "
-        "Homes list (MCP_073126.pdf, linked by the index) returns the site's "
-        "404 page under both the July and September dated names and is "
-        "recorded as unavailable at source."
+        "CY 2026 accredited-facility lists, one PDF per accreditation package, "
+        "linked from the index page. Captured files are the 26 PDFs plus "
+        "all.csv, derived by apps/web/scripts/philhealth/extract_lists.py. "
+        "sourceUpdatedAt is the update date each PDF states. The lists record "
+        "no facility identifiers or coordinates: ids are derived (PH + sha1 of "
+        "normalized name+municipality+province), coordinates are null, and "
+        "rows sharing that key become one facility with all its categories. "
+        "Where one list repeats a key, rows merge only at the same street "
+        "address (id suffix = sha1 of it); rows it repeats there with different "
+        "facts stay separate. Core fields come from the highest-priority list "
+        "recording them (facility-class lists first); SEC G/P means "
+        "Government/Private. The Birthing Homes list (MCP_073126.pdf) returns "
+        "a 404 under both its July and September names and is recorded as "
+        "unavailable at source."
     )
-    write_receipt(args.out_dir, captured, notes, missing)
+    write_receipt(args.out_dir, captured, notes, missing, retrieved_at)
     print(f"wrote {args.out_dir / 'all.csv'}", file=sys.stderr)
     return 0
 

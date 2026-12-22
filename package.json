@@ -18,7 +18,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.5.10",
     "@lhci/cli": "0.15.1",
-    "@types/node": "22.19.9",
+    "@types/node": "24.19.5",
     "oxlint": "1.79.0",
     "oxlint-tsgolint": "7.0.2001",
     "tsx": "4.22.4",
