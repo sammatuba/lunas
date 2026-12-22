@@ -25,8 +25,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BUDGETS_PATH =
-  process.env.PERF_BUDGETS_PATH ??
-  path.join(ROOT, 'apps/web/performance-budgets.json')
+  process.env.PERF_BUDGETS_PATH ?? path.join(ROOT, 'apps/web/performance-budgets.json')
 const RESOURCE_TYPES = ['document', 'font', 'image', 'script', 'total'] as const
 type ResourceType = (typeof RESOURCE_TYPES)[number]
 
