@@ -1,102 +1,177 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import type { HospitalFacility } from '@lunas/contracts'
 import { describe, expect, it } from 'vitest'
 import { categorySlugsOf } from '@/utilities/categories'
-import { filterConditions, sortClause } from '@/utilities/facilitiesQuery'
+import {
+  decodeIndex,
+  distinctValues,
+  type FacilityFilters,
+  filterFacilities,
+  rankByDistance,
+  sortFacilities,
+} from '@/utilities/facilitiesQuery'
 import { resolveRegion } from '@/utilities/regions'
 
 /**
- * Deterministic query-construction tests for the ported ownership filter and
- * beds-desc sort (retired dhf/abc features). The SQL builders are pure, so
- * these pin the semantics without booting DuckDB-WASM; the browser e2e suite
- * exercises the same builders against the real parquet.
+ * The browser search, run over the committed index and checked against the
+ * registry it is built from.
  */
+const artifact = (name: string) =>
+  JSON.parse(
+    readFileSync(path.resolve(import.meta.dirname, '../../deployed-artifacts', name), 'utf8'),
+  )
+const registry: HospitalFacility[] = artifact('facilities.json')
+const index = decodeIndex(artifact('facilities-index.json'))
 
-describe('ownership filter conditions', () => {
-  it('adds no condition when ownership is absent or empty', () => {
-    expect(filterConditions({})).toEqual([])
-    expect(filterConditions({ ownership: null })).toEqual([])
-    expect(filterConditions({ ownership: '' })).toEqual([])
+const found = (filters: FacilityFilters) =>
+  filterFacilities(index, filters)
+    .map((facility) => facility.facilityId)
+    .sort()
+const recorded = (accepts: (facility: HospitalFacility) => boolean) =>
+  registry
+    .filter(accepts)
+    .map((facility) => facility.facilityId)
+    .sort()
+
+describe('facility index', () => {
+  it('carries every registry row with the values the cards show', () => {
+    expect(index).toHaveLength(registry.length)
+    const byId = new Map(index.map((facility) => [facility.facilityId, facility]))
+    for (const facility of registry) {
+      expect(byId.get(facility.facilityId)).toMatchObject({
+        name: facility.name,
+        facilityType: facility.facilityType,
+        ownership: facility.ownership ?? null,
+        region: facility.region,
+        province: facility.province,
+        cityMunicipality: facility.cityMunicipality,
+        latitude: facility.latitude,
+        longitude: facility.longitude,
+        phone: facility.phone ?? null,
+        serviceCapability: facility.serviceCapability ?? null,
+        bedCapacity: facility.bedCapacity ?? null,
+        categoriesResolved: categorySlugsOf(facility).join('|'),
+        secondaryProvince: facility.secondaryRecord?.province ?? null,
+      })
+    }
   })
 
-  it('matches recorded ownership by equality with single-quoted literals', () => {
-    expect(filterConditions({ ownership: 'Government' })).toEqual(["ownership = 'Government'"])
-    expect(filterConditions({ ownership: 'Private' })).toEqual(["ownership = 'Private'"])
-  })
-
-  it('escapes quotes in ownership literals (DuckDB reads double quotes as identifiers)', () => {
-    expect(filterConditions({ ownership: "O'Brien" })).toEqual(["ownership = 'O''Brien'"])
-  })
-
-  it('degrades gracefully: ~unrecorded reaches rows with no recorded ownership', () => {
-    expect(filterConditions({ ownership: '~unrecorded' })).toEqual(['ownership IS NULL'])
-  })
-
-  it('combines with the other filters under the same shared semantics', () => {
-    expect(
-      filterConditions({ region: 'NCR', ownership: 'Government', serviceCapability: 'Level 1' }),
-    ).toEqual(["region = 'NCR'", "serviceCapability = 'Level 1'", "ownership = 'Government'"])
+  it('is refused when a column is missing', () => {
+    expect(() => decodeIndex({ count: 1, columns: {} })).toThrow('facility index has no')
   })
 })
 
-describe('province filter conditions', () => {
+describe('filters', () => {
+  it('returns everything when nothing is set', () => {
+    expect(found({ query: '  ', region: null, ownership: '' })).toHaveLength(registry.length)
+  })
+
+  it('matches recorded ownership and keeps unrecorded rows reachable', () => {
+    const government = found({ ownership: 'Government' })
+    expect(government).toEqual(recorded((facility) => facility.ownership === 'Government'))
+    expect(found({ ownership: '~unrecorded' })).toEqual(recorded((facility) => !facility.ownership))
+    expect(government.length).toBeGreaterThan(0)
+  })
+
   it('matches the province either source records', () => {
-    expect(filterConditions({ province: 'CEBU CITY' })).toEqual([
-      "(province = 'CEBU CITY' OR secondaryProvince = 'CEBU CITY')",
-    ])
-  })
-})
-
-describe('region filter conditions', () => {
-  it('matches every recorded spelling for a slug or any recorded name', () => {
-    const expected = ["region IN ('REGION IV-A (CALABARZON)', 'REGION IV-A (CALABAR ZON)')"]
-    expect(filterConditions({ region: 'calabarzon' })).toEqual(expected)
-    // Links published before slugs were used carry a recorded name.
-    expect(filterConditions({ region: 'REGION IV-A (CALABARZON)' })).toEqual(expected)
-    expect(filterConditions({ region: 'REGION IV-A (CALABAR ZON)' })).toEqual(expected)
+    const either = recorded(
+      (facility) =>
+        facility.province === 'CEBU CITY' || facility.secondaryRecord?.province === 'CEBU CITY',
+    )
+    expect(found({ province: 'CEBU CITY' })).toEqual(either)
+    expect(either.length).toBeGreaterThan(
+      recorded((facility) => facility.province === 'CEBU CITY').length,
+    )
   })
 
-  it('uses plain equality for a region with one recorded spelling', () => {
-    expect(filterConditions({ region: 'ncr' })).toEqual([
-      "region = 'NATIONAL CAPITAL REGION (NCR)'",
-    ])
+  it('counts every recorded spelling of a region, by slug or recorded name', () => {
+    const calabarzon = recorded((facility) =>
+      /^REGION IV-A \(CALABAR ?ZON\)$/.test(facility.region),
+    )
+    for (const region of ['calabarzon', 'REGION IV-A (CALABARZON)', 'REGION IV-A (CALABAR ZON)']) {
+      expect(found({ region })).toEqual(calabarzon)
+    }
   })
 
-  it('typed region words also reach rows that misspell the region', () => {
-    expect(filterConditions({ query: 'Calabarzon' })).toEqual([
-      "((searchText LIKE '%calabarzon%' ESCAPE '\\' OR region IN ('REGION IV-A (CALABAR ZON)')))",
-    ])
-    expect(filterConditions({ query: 'clinic' })).toEqual([
-      "(searchText LIKE '%clinic%' ESCAPE '\\')",
-    ])
+  it('combines filters', () => {
+    expect(
+      found({ region: 'ncr', ownership: 'Government', categoryAny: ['hospital', 'dialysis'] }),
+    ).toEqual(
+      recorded(
+        (facility) =>
+          facility.region === 'NATIONAL CAPITAL REGION (NCR)' &&
+          facility.ownership === 'Government' &&
+          categorySlugsOf(facility).some((slug) => slug === 'hospital' || slug === 'dialysis'),
+      ),
+    )
   })
 
-  it('resolves nothing for blank or unknown names', () => {
+  it('resolves nothing for blank or unknown region names', () => {
     expect(resolveRegion(null)).toBeNull()
     expect(resolveRegion('')).toBeNull()
     expect(resolveRegion('atlantis')).toBeNull()
+    expect(found({ region: 'atlantis' })).toEqual([])
   })
 })
 
-describe('sort clauses', () => {
-  it('defaults to the stable name ordering', () => {
-    expect(sortClause()).toBe('name ASC, facilityId ASC')
-    expect(sortClause('name-asc')).toBe('name ASC, facilityId ASC')
+describe('text search', () => {
+  it('needs every word, in any order and case', () => {
+    const ids = found({ query: 'SOTTO vicente  cebu' })
+    expect(ids).toContain('DOH000000000005937')
+    expect(ids).toEqual(found({ query: 'cebu vicente sotto' }))
   })
 
-  it('reverses name and tie-break together for name-desc', () => {
-    expect(sortClause('name-desc')).toBe('name DESC, facilityId DESC')
+  it('finds a merged facility by the address only PhilHealth records', () => {
+    expect(found({ query: 'philippine general ermita' })).toContain('DOH000000000005032')
   })
 
-  it('ranks recorded bed capacity first, unrecorded last, name as tie-break', () => {
-    expect(sortClause('beds-desc')).toBe('bedCapacity DESC NULLS LAST, name ASC, facilityId ASC')
+  it('reaches rows that misspell the region', () => {
+    expect(found({ query: 'calabarzon' })).toEqual(
+      expect.arrayContaining(found({ region: 'calabarzon' })),
+    )
   })
 
-  it('falls back to the default ordering for unknown values', () => {
-    expect(sortClause('bogus' as never)).toBe('name ASC, facilityId ASC')
+  it('treats pattern characters as plain text', () => {
+    expect(found({ query: '%' }).length).toBeLessThan(registry.length)
+    expect(found({ query: 'zz_zz' })).toEqual([])
+  })
+})
+
+describe('ordering', () => {
+  const names = (rows: Array<{ name: string }>) => rows.map((row) => row.name)
+
+  it('stores name order, and reverses it for Z to A', () => {
+    expect(names(index)).toEqual([...names(index)].sort())
+    expect(names(sortFacilities(index, 'name-desc'))).toEqual(names(index).reverse())
+  })
+
+  it('ranks recorded bed capacity first, unrecorded last, then by name', () => {
+    const beds = sortFacilities(index, 'beds-desc').map((facility) => facility.bedCapacity ?? -1)
+    expect(beds).toEqual([...beds].sort((a, b) => b - a))
+    expect(beds.at(-1)).toBe(-1)
+  })
+
+  it('ranks near-me by distance over every facility with coordinates', () => {
+    const ranked = rankByDistance(index, { latitude: 14.5787, longitude: 120.985 })
+    expect(ranked).toHaveLength(recorded((facility) => facility.latitude !== null).length)
+    expect(ranked[0]?.facilityId).toBe('DOH000000000005032')
+    const distances = ranked.map((facility) => facility.distanceKm ?? -1)
+    expect(distances).toEqual([...distances].sort((a, b) => a - b))
+  })
+})
+
+describe('filter options', () => {
+  it('offers the provinces of both sources, sorted, without blanks', () => {
+    const provinces = distinctValues(index, 'province')
+    expect(provinces).toEqual([...provinces].sort())
+    expect(provinces).toEqual(expect.arrayContaining(['CEBU', 'CEBU CITY']))
+    expect(distinctValues(index, 'ownership')).toEqual(['Government', 'Private'])
   })
 })
 
 describe('category resolution for discovery rows', () => {
-  // Discovery cards receive parquet rows, which carry categoriesResolved
+  // Discovery cards receive index rows, which carry categoriesResolved
   // instead of the raw categories column — the chips must still render.
   it('reads the resolved column when the raw column is absent', () => {
     expect(

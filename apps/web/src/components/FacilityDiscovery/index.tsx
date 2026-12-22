@@ -32,13 +32,14 @@ import {
 } from '@/utilities/categories'
 import { type RegistrySummary } from '@/utilities/discoveryData'
 import {
-  type EngineStage,
   type FacilityRow,
+  type IndexStage,
   nearbyFacilities,
-  onEngineState,
+  onIndexStage,
   type SortOption,
   searchFacilities,
-  warmEngine,
+  setIndexVersion,
+  warmIndex,
 } from '@/utilities/facilitiesQuery'
 import { basemapUrl } from '@/utilities/mapArtifacts'
 import { canonicalRegionCounts, resolveRegion } from '@/utilities/regions'
@@ -165,10 +166,11 @@ function filtersSignature(filters: Filters, userOrigin: GeoOrigin | null): strin
 }
 
 export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscoveryProps) {
-  const [stage, setStage] = useState<EngineStage>('idle')
-  const [engineError, setEngineError] = useState<string | null>(null)
+  const [stage, setStage] = useState<IndexStage>('idle')
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [rows, setRows] = useState<FacilityRow[] | null>(null)
+  // Every match with coordinates, not only the ones the list has loaded.
+  const [mappedRows, setMappedRows] = useState<FacilityRow[]>([])
   const [total, setTotal] = useState(0)
   const [resultsLoading, setResultsLoading] = useState(false)
   const [resultsError, setResultsError] = useState(false)
@@ -191,25 +193,19 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
   const intentRef = useRef(intent)
   intentRef.current = intent
 
-  // Engine boot progress + idle pre-warm: the landing renders its featured
-  // pool and category browser instantly from tiny artifacts; the engine
-  // (one-time ~10 MB brotli transfer, cached) boots in the background so the
-  // first real interaction needs no waiting.
+  // The landing renders its featured pool and category browser from tiny
+  // artifacts; the search index loads at idle so the first search is instant.
+  const indexVersion = summary?.indexVersion ?? ''
   useEffect(() => {
-    const unsubscribe = onEngineState((state) => {
-      setStage(state.stage)
-      setEngineError(state.error ?? null)
-    })
-    const schedule = () => {
-      if (typeof window.requestIdleCallback === 'function') {
-        window.requestIdleCallback(() => warmEngine(), { timeout: 4000 })
-      } else {
-        setTimeout(() => warmEngine(), 1500)
-      }
+    setIndexVersion(indexVersion)
+    const unsubscribe = onIndexStage(setStage)
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(warmIndex, { timeout: 4000 })
+    } else {
+      setTimeout(warmIndex, 1500)
     }
-    schedule()
     return unsubscribe
-  }, [])
+  }, [indexVersion])
 
   useEffect(() => {
     setWebglSupported(detectWebGLSupport())
@@ -243,41 +239,24 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             )
           : null
       try {
-        if (origin) {
-          // In-browser distance ranking only: the origin never leaves the
-          // device — it exists solely as SQL parameters bound locally.
-          // Sort is deliberately not applied here — nearest-first IS the
-          // ordering; the filters still narrow the ranking.
-          const nearby = await nearbyFacilities({
-            latitude: origin.latitude,
-            longitude: origin.longitude,
-            limit: Math.max(limit, WINDOW_STEP),
-            query: currentFilters.query,
-            category: currentFilters.category,
-            categoryAny,
-            region: currentFilters.region || null,
-            province: currentFilters.province || null,
-            serviceCapability: currentFilters.serviceCapability || null,
-            ownership: currentFilters.ownership || null,
-          })
-          setRows(nearby)
-          setTotal(nearby.length)
-        } else {
-          const page = await searchFacilities({
-            query: currentFilters.query,
-            category: currentFilters.category,
-            categoryAny,
-            region: currentFilters.region || null,
-            province: currentFilters.province || null,
-            serviceCapability: currentFilters.serviceCapability || null,
-            ownership: currentFilters.ownership || null,
-            sort: currentFilters.sort,
-            limit,
-            offset: 0,
-          })
-          setRows(page.rows)
-          setTotal(page.total)
+        const filtersToApply = {
+          query: currentFilters.query,
+          category: currentFilters.category,
+          categoryAny,
+          region: currentFilters.region || null,
+          province: currentFilters.province || null,
+          serviceCapability: currentFilters.serviceCapability || null,
+          ownership: currentFilters.ownership || null,
+          limit,
         }
+        // Near-me ranks inside this browser: the origin never leaves the
+        // device. It ignores the sort because nearest-first is the ordering.
+        const page = origin
+          ? await nearbyFacilities({ ...filtersToApply, ...origin })
+          : await searchFacilities({ ...filtersToApply, sort: currentFilters.sort })
+        setRows(page.rows)
+        setMappedRows(page.mapped)
+        setTotal(page.total)
       } catch {
         setResultsError(true)
       } finally {
@@ -287,15 +266,14 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     [],
   )
 
-  // Results follow intent. The windowing limit re-runs the SQL with a larger
-  // LIMIT (columnar scans over the registry are sub-millisecond; no caching
-  // layer needed).
+  // Results follow intent; showing more re-runs the search with a larger window.
   const signature = filtersSignature(filters, userOrigin)
   const signatureRef = useRef(signature)
   useEffect(() => {
     signatureRef.current = signature
     if (!intentRef.current) {
       setRows(null)
+      setMappedRows([])
       setTotal(0)
       return
     }
@@ -308,7 +286,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     // eslint-disable-next-line react-hooks/exhaustive-deps -- signature covers all inputs
   }, [signature, visibleCount, runQuery])
 
-  // Live search suggestions over the same SQL path.
+  // Live search suggestions through the same search.
   useEffect(() => {
     const normalized = filters.query.trim()
     if (normalized.length < SUGGESTION_MIN_QUERY_LENGTH) {
@@ -346,7 +324,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     }
   }, [webglSupported])
 
-  // Filter option lists load from the engine when the panel first opens.
+  // Filter option lists load from the index when the panel first opens.
   useEffect(() => {
     if (!filtersOpen) {
       return
@@ -447,8 +425,11 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     ).length + (filters.group !== 'all' ? 1 : 0)
 
   const selectedFacility = useMemo(
-    () => rows?.find((row) => row.facilityId === selectedFacilityId) ?? null,
-    [rows, selectedFacilityId],
+    () =>
+      rows?.find((row) => row.facilityId === selectedFacilityId) ??
+      mappedRows.find((row) => row.facilityId === selectedFacilityId) ??
+      null,
+    [rows, mappedRows, selectedFacilityId],
   )
 
   const focusCenter = useMemo(() => {
@@ -465,14 +446,9 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     }
   }, [focusCenter])
 
-  const mappableRows = useMemo(
-    () => (rows ?? []).filter((row) => row.latitude !== null && row.longitude !== null),
-    [rows],
-  )
-
   const featureJson = useMemo(
-    () => JSON.stringify(buildFeatureCollection(mappableRows)),
-    [mappableRows],
+    () => JSON.stringify(buildFeatureCollection(mappedRows)),
+    [mappedRows],
   )
 
   const [facilitiesDataUrl, setFacilitiesDataUrl] = useState<string | null>(null)
@@ -498,12 +474,12 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
   // Camera scope: near-me frames the visitor + nearest results; filters frame
   // the whole result set's extent. Text queries never yank the camera.
   const scopeBounds = useMemo(() => {
-    const points = mappableRows.map((row) => ({
+    const points = mappedRows.map((row) => ({
       latitude: row.latitude ?? 0,
       longitude: row.longitude ?? 0,
     }))
     return points.length > 0 ? boundsOfPoints(points) : null
-  }, [mappableRows])
+  }, [mappedRows])
 
   const locatedBounds = useMemo(() => {
     if (!userOrigin) {
@@ -511,12 +487,12 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     }
     return boundsOfPoints([
       userOrigin,
-      ...mappableRows.slice(0, 10).map((row) => ({
+      ...mappedRows.slice(0, 10).map((row) => ({
         latitude: row.latitude ?? 0,
         longitude: row.longitude ?? 0,
       })),
     ])
-  }, [mappableRows, userOrigin])
+  }, [mappedRows, userOrigin])
 
   const focusBounds = locatedBounds ?? scopeBounds
 
@@ -550,8 +526,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
         : 'border-border bg-background text-muted-foreground hover:border-input hover:text-foreground'
     }`
 
-  const engineBooting = stage === 'engine' || stage === 'data'
-  const showEngineNotice = intent && (engineBooting || stage === 'error')
+  const showIndexNotice = intent && (stage === 'loading' || stage === 'error')
 
   return (
     <section aria-label="Facility discovery">
@@ -908,13 +883,13 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 )
               })}
             </div>
-          ) : showEngineNotice ? (
+          ) : showIndexNotice ? (
             <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card py-10 text-center">
               <span className="size-2 animate-pulse rounded-full bg-primary" />
               <p className="text-sm text-muted-foreground">
                 {stage === 'error'
-                  ? `The query engine could not start. ${engineError ?? ''} Please refresh and try again.`
-                  : 'Starting the in-browser query engine — a one-time download, cached for next time.'}
+                  ? 'The facility list could not load. Please refresh and try again.'
+                  : 'Loading the facility list…'}
               </p>
             </div>
           ) : resultsError ? (
@@ -1046,9 +1021,11 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
           )}
           <p className="mt-2 text-xs text-muted-foreground">
             Basemap &copy; Protomaps &middot; Map data &copy; OpenStreetMap contributors
-            {mappedCount > 0 && mappedCount < totalCount
-              ? ` · ${mappedCount.toLocaleString('en-PH')} of ${totalCount.toLocaleString('en-PH')} facilities have registry coordinates; the rest are searchable in the list`
-              : ''}
+            {rows !== null && total > 0
+              ? ` · ${mappedRows.length.toLocaleString('en-PH')} of ${total.toLocaleString('en-PH')} matching facilities have registry coordinates and appear on the map`
+              : mappedCount > 0 && mappedCount < totalCount
+                ? ` · ${mappedCount.toLocaleString('en-PH')} of ${totalCount.toLocaleString('en-PH')} facilities have registry coordinates; the rest are searchable in the list`
+                : ''}
           </p>
         </div>
       </div>

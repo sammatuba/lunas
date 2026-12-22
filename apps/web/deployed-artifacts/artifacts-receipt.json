@@ -16,9 +16,13 @@
    "sha256": "afaab2e16699c886f5b02bef2b99b68d8981d2fc79c3ffe01fca961b0cfa7575",
    "bytes": 1303461
   },
+  "facilities-index.json": {
+   "sha256": "0b7ed1e850adcf5cb3a1eb9aff4ccb5a4e56f009ff4f5edc8c5a6a72a651ed8e",
+   "bytes": 2387022
+  },
   "summary.json": {
-   "sha256": "1052368d3dc370aa4f86a48c9a5bd5b27263ee6121d1e6acf00a56a18d688e7e",
-   "bytes": 4729
+   "sha256": "e1530e51359d9296afbae816037b90e0f07881af69b73b61886205a704472691",
+   "bytes": 4762
   },
   "featured.json": {
    "sha256": "a586abb05df5f592a717c7f6737a00b251767f04ca693b9e24d6c83a74952e8a",

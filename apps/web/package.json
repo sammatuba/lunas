@@ -25,7 +25,6 @@
     "perf:ratchet": "LHCI_REPORTS_DIR=../../.local/lhci/web PERF_BUDGETS_PATH=performance-budgets.json PERF_RATCHET_SKIP_TYPES=document tsx ../../scripts/performance/ratchet.ts"
   },
   "dependencies": {
-    "@duckdb/duckdb-wasm": "1.32.0",
     "@lunas/contracts": "workspace:*",
     "@lunas/maps": "workspace:*",
     "@protomaps/basemaps": "5.7.2",
@@ -35,7 +34,6 @@
     "@radix-ui/react-label": "^2.0.2",
     "@radix-ui/react-select": "^2.0.0",
     "@radix-ui/react-slot": "^1.0.2",
-    "apache-arrow": "21.2.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "cross-env": "^7.0.3",

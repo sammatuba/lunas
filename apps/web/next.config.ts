@@ -9,7 +9,7 @@ const dirname = path.dirname(__filename)
 // (including all facility detail pages) is prerendered at build time
 // and served from Cloudflare's edge as files. There is no server runtime:
 // no Payload, no database, no API routes. Client-side data comes from
-// committed static artifacts (facilities.parquet queried by DuckDB-WASM).
+// committed static artifacts (facilities-index.json, searched in memory).
 const nextConfig: NextConfig = {
   output: 'export',
   images: {

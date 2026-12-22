@@ -7,7 +7,7 @@ import { categorySlugsOf } from '../../src/utilities/categories'
 /**
  * Static-lane acceptance (intent Amendment 4): the site is a prerendered PWA
  * whose data plane is the committed client artifacts (summary.json,
- * featured.json, facilities.parquet) queried in-browser by DuckDB-WASM.
+ * featured.json, facilities-index.json) searched in the browser.
  * Expectations derive from the deployed artifacts — never literals — so the
  * suite stays honest across data refreshes.
  */
@@ -102,7 +102,7 @@ function haversineKmForTest(latA: number, lonA: number, latB: number, lonB: numb
 const complete = pickFullyRecordedFacility()
 
 test.describe('static data plane', () => {
-  test('serves the client artifacts: summary, featured pool, and the parquet data plane', async ({
+  test('serves the client artifacts: summary, featured pool, search index and parquet', async ({
     page,
   }) => {
     const summaryResponse = await page.request.get(`${BASE_URL}/data/summary.json`)
@@ -120,8 +120,10 @@ test.describe('static data plane', () => {
       expect(facility.facilityId.length).toBeGreaterThan(0)
     }
 
-    // The parquet carries the real DuckDB magic bytes: a truncated or
-    // mis-staged copy would fail engine boot in production.
+    const indexResponse = await page.request.get(`${BASE_URL}/data/facilities-index.json`)
+    expect(((await indexResponse.json()) as { count: number }).count).toBe(TOTAL)
+
+    // The dataset download carries the real parquet magic bytes.
     const parquetResponse = await page.request.get(`${BASE_URL}/data/facilities.parquet`)
     expect(parquetResponse.status()).toBe(200)
     const head = await parquetResponse.body()
@@ -241,10 +243,8 @@ test.describe('landing', () => {
   })
 })
 
-test.describe('discovery (in-browser query engine)', () => {
-  test('search intent boots the engine and returns live results + suggestions', async ({
-    page,
-  }) => {
+test.describe('discovery (in-browser search)', () => {
+  test('typing returns live results and suggestions', async ({ page }) => {
     test.setTimeout(180_000)
     await page.goto(BASE_URL)
     const discovery = page.locator('section[aria-label="Facility discovery"]')
@@ -252,12 +252,11 @@ test.describe('discovery (in-browser query engine)', () => {
     const search = page.getByLabel('Search by name, city, or province')
     await search.fill('vicente sotto')
 
-    // First intent downloads the engine once; subsequent visits are cached.
     const suggestions = page.getByLabel('Facility suggestions')
     await expect(suggestions).toBeVisible({ timeout: 120_000 })
     await expect(suggestions.getByText(/VICENTE SOTTO/i).first()).toBeVisible()
 
-    // Results list renders windowed cards from the parquet scan.
+    // Results list renders the first window of cards.
     const list = page.getByRole('region', { name: 'Facility list' })
     await expect(list.locator('li').first()).toBeVisible({ timeout: 60_000 })
     await expect(discovery.getByText(/Showing \d[\d,]* of [\d,]+ facilities\./)).toBeVisible()
@@ -304,6 +303,10 @@ test.describe('discovery (in-browser query engine)', () => {
     const count = facilities.filter((facility) =>
       /^REGION IV-A \(CALABAR ?ZON\)$/.test(facility.region),
     ).length
+    const mapped = facilities.filter(
+      (facility) =>
+        /^REGION IV-A \(CALABAR ?ZON\)$/.test(facility.region) && facility.latitude !== null,
+    ).length
     await page.goto(`${BASE_URL}/regions/calabarzon`)
     await expect(page.locator('main').getByText(enPH(count), { exact: true })).toBeVisible()
 
@@ -312,6 +315,9 @@ test.describe('discovery (in-browser query engine)', () => {
     await expect(
       page.getByText(new RegExp(`Showing ${enPH(count)} of ${enPH(TOTAL)} facilities\\.`)),
     ).toBeVisible({ timeout: 120_000 })
+    // The map gets every match with coordinates, not only the loaded cards.
+    const map = page.getByRole('region', { name: 'Facility map', includeHidden: true })
+    await expect(map).toContainText(`${enPH(mapped)} of ${enPH(count)} matching facilities`)
   })
 
   test.describe('near me: ranked in the browser, coordinates never transmitted', () => {

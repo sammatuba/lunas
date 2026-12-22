@@ -130,7 +130,7 @@ for (const file of walk(outDir)) {
 // --- 2. stage data artifacts ----------------------------------------------
 const dataOut = path.join(outDir, 'data')
 mkdirSync(dataOut, { recursive: true })
-const DATA_FILES = ['facilities.parquet', 'summary.json', 'featured.json']
+const DATA_FILES = ['facilities.parquet', 'facilities-index.json', 'summary.json', 'featured.json']
 for (const file of DATA_FILES) {
   const source = path.join(artifactsDir, file)
   if (!existsSync(source)) {
@@ -231,7 +231,7 @@ const exampleFacilityId = rows.length > 0 ? encodeURIComponent(rows[0].facilityI
 
 const llmsTxt = `# Lunas
 
-> Lunas (${SITE_URL}) is a public, provenance-backed directory and remote MCP reference server covering ${rows.length.toLocaleString('en-PH')} Philippine health facilities: every hospital and animal bite treatment center in the DOH National Health Facility Registry (NHFR), plus facilities recorded in official PhilHealth accredited-facility lists (dialysis, animal bite, TB-DOTS, maternity care, YAKAP, GAMOT, laboratories, and more). Values come verbatim from those registries; where both record the same facility, DOH values lead, PhilHealth fills the blanks, and differing values are shown side by side. Lunas adds no claims, publishes no unrecorded operating hours, and never infers missing data. Web search runs locally in the visitor's browser (DuckDB-WASM over Parquet); user coordinates never leave the device.
+> Lunas (${SITE_URL}) is a public, provenance-backed directory and remote MCP reference server covering ${rows.length.toLocaleString('en-PH')} Philippine health facilities: every hospital and animal bite treatment center in the DOH National Health Facility Registry (NHFR), plus facilities recorded in official PhilHealth accredited-facility lists (dialysis, animal bite, TB-DOTS, maternity care, YAKAP, GAMOT, laboratories, and more). Values come verbatim from those registries; where both record the same facility, DOH values lead, PhilHealth fills the blanks, and differing values are shown side by side. Lunas adds no claims, publishes no unrecorded operating hours, and never infers missing data. Web search runs locally in the visitor's browser; user coordinates never leave the device.
 
 Artifact snapshot built ${builtAt}${licenseNotes.length > 0 ? `; recorded source licenses: ${licenseNotes.join('; ')}` : ''}.
 
@@ -348,7 +348,7 @@ const finalCount = walk(outDir).length
 const parquetBytes = statSync(path.join(dataOut, 'facilities.parquet')).size
 
 console.log(
-  `postbuild: stripped ${stripped} RSC payload files; staged 3 data artifacts (parquet ${(parquetBytes / 1_048_576).toFixed(1)} MB); shell sitemap URLs: ${shellPaths.length}; facilities sitemap URLs: ${rows.length}; final file count: ${finalCount}`,
+  `postbuild: stripped ${stripped} RSC payload files; staged ${DATA_FILES.length} data artifacts (parquet ${(parquetBytes / 1_048_576).toFixed(1)} MB); shell sitemap URLs: ${shellPaths.length}; facilities sitemap URLs: ${rows.length}; final file count: ${finalCount}`,
 )
 
 if (finalCount > MAX_FILES) {

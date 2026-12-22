@@ -1,7 +1,7 @@
 # Technology stack
 
 - **Runtime & tooling**: Node 24, pnpm 11, Python 3.13, uv, mise, Biome (formatting + import sorting), Oxlint (`--type-aware --deny-warnings`), TypeScript 5.9, Ruff + Pytest.
-- **Web directory (`apps/web`)**: Next.js 16 static export (`output: 'export'`), React 19, Tailwind CSS v4, Radix UI primitives, DuckDB-WASM (EH bundle, split wasm parts) + Apache Arrow for local browser SQL over zstd Parquet, MapLibre GL + Protomaps PMTiles basemap, offline-capable Service Worker.
+- **Web directory (`apps/web`)**: Next.js 16 static export (`output: 'export'`), React 19, Tailwind CSS v4, Radix UI primitives, in-browser search over a compact JSON index, MapLibre GL + Protomaps PMTiles basemap, offline-capable Service Worker.
 - **Edge infrastructure (Cloudflare)**:
   - `lunas-web`: Cloudflare Workers Static Assets + R2 `206` byte-range proxy for `/basemap/*` on `lunas.sammatuba.com/*`.
   - `lunas-mcp`: Isolated Cloudflare Worker + D1 implementing MCP Streamable HTTP (`2025-06-18` / `2025-03-26` / `2024-11-05`) on `lunas.sammatuba.com/mcp`.
