@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { categorySlugsOf } from '@/utilities/categories'
 import { filterConditions, sortClause } from '@/utilities/facilitiesQuery'
+import { resolveRegion } from '@/utilities/regions'
 
 /**
  * Deterministic query-construction tests for the ported ownership filter and
@@ -33,6 +34,45 @@ describe('ownership filter conditions', () => {
     expect(
       filterConditions({ region: 'NCR', ownership: 'Government', serviceCapability: 'Level 1' }),
     ).toEqual(["region = 'NCR'", "serviceCapability = 'Level 1'", "ownership = 'Government'"])
+  })
+})
+
+describe('province filter conditions', () => {
+  it('matches the province either source records', () => {
+    expect(filterConditions({ province: 'CEBU CITY' })).toEqual([
+      "(province = 'CEBU CITY' OR secondaryProvince = 'CEBU CITY')",
+    ])
+  })
+})
+
+describe('region filter conditions', () => {
+  it('matches every recorded spelling for a slug or any recorded name', () => {
+    const expected = ["region IN ('REGION IV-A (CALABARZON)', 'REGION IV-A (CALABAR ZON)')"]
+    expect(filterConditions({ region: 'calabarzon' })).toEqual(expected)
+    // Links published before slugs were used carry a recorded name.
+    expect(filterConditions({ region: 'REGION IV-A (CALABARZON)' })).toEqual(expected)
+    expect(filterConditions({ region: 'REGION IV-A (CALABAR ZON)' })).toEqual(expected)
+  })
+
+  it('uses plain equality for a region with one recorded spelling', () => {
+    expect(filterConditions({ region: 'ncr' })).toEqual([
+      "region = 'NATIONAL CAPITAL REGION (NCR)'",
+    ])
+  })
+
+  it('typed region words also reach rows that misspell the region', () => {
+    expect(filterConditions({ query: 'Calabarzon' })).toEqual([
+      "((searchText LIKE '%calabarzon%' ESCAPE '\\' OR region IN ('REGION IV-A (CALABAR ZON)')))",
+    ])
+    expect(filterConditions({ query: 'clinic' })).toEqual([
+      "(searchText LIKE '%clinic%' ESCAPE '\\')",
+    ])
+  })
+
+  it('resolves nothing for blank or unknown names', () => {
+    expect(resolveRegion(null)).toBeNull()
+    expect(resolveRegion('')).toBeNull()
+    expect(resolveRegion('atlantis')).toBeNull()
   })
 })
 

@@ -6,8 +6,15 @@ import path from 'node:path'
 import { HospitalFacilitySchema } from '@lunas/contracts'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { categoryGroup, categorySlugsOf } from '@/utilities/categories'
+import { filterConditions } from '@/utilities/facilitiesQuery'
 import { loadFacilityProfiles } from '@/utilities/facilityProfiles'
 import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
+import {
+  CANONICAL_REGIONS,
+  canonicalRegionCounts,
+  facilitiesInRegion,
+  regionForRecordedValue,
+} from '@/utilities/regions'
 import { parseFacilityRows } from '@/utilities/registryRecord'
 
 /**
@@ -258,6 +265,69 @@ describe('deployed client artifacts (summary + featured + receipt)', () => {
       expect(entry.count).toBe(perRegion.get(entry.region) ?? 0)
     }
     expect(recomputedTotal).toBe(summary.totals.facilities)
+  })
+
+  it('every recorded region resolves, and hub, filter, and dropdown counts agree', () => {
+    const { facilities: parsed } = parseFacilityRows(facilities)
+    const recorded = new Set(parsed.map((facility) => facility.region))
+    expect([...recorded].filter((region) => regionForRecordedValue(region) === null)).toEqual([])
+
+    const dropdown = new Map(
+      canonicalRegionCounts(summary.regions).map((entry) => [entry.region.slug, entry.count]),
+    )
+    for (const region of CANONICAL_REGIONS) {
+      const hubCount = facilitiesInRegion(parsed, region).length
+      const [condition] = filterConditions({ region: region.slug })
+      const literals = new Set([...condition.matchAll(/'([^']*)'/g)].map((match) => match[1]))
+      const filterCount = parsed.filter((facility) => literals.has(facility.region)).length
+      expect(hubCount).toBeGreaterThan(0)
+      expect({ slug: region.slug, filterCount, dropdown: dropdown.get(region.slug) }).toEqual({
+        slug: region.slug,
+        filterCount: hubCount,
+        dropdown: hubCount,
+      })
+    }
+  })
+
+  it('PhilHealth facilities are not repeated once per accreditation list', () => {
+    const { facilities: parsed } = parseFacilityRows(facilities)
+    const listed = parsed.filter((facility) => facility.facilityId.startsWith('PH'))
+    expect(listed.filter((facility) => !facility.province || !facility.ownership)).toEqual([])
+    const places = new Map<string, string[][]>()
+    for (const facility of listed) {
+      const { name, province, cityMunicipality, address } = facility
+      const place = [name, province, cityMunicipality, address]
+        .map((value: string | null) => (value ?? '').replace(/\W+/g, ' ').trim())
+        .join('|')
+      places.set(place, [...(places.get(place) ?? []), categorySlugsOf(facility)])
+    }
+    // Records sharing a name and address stay apart only when one list itself
+    // repeats that facility, so some category must appear on two of them.
+    const splitForNoReason = [...places].filter(([, records]) => {
+      const categories = records.flat()
+      return records.length > 1 && new Set(categories).size === categories.length
+    })
+    expect(splitForNoReason).toEqual([])
+  })
+
+  it('published copy never claims more facilities than the registry holds', () => {
+    const root = path.resolve(process.cwd(), '..', '..')
+    for (const file of [
+      'README.md',
+      'apps/mcp/src/catalog.ts',
+      'apps/mcp/src/index.ts',
+      'apps/web/scripts/postbuild.mjs',
+      'apps/web/src/app/(frontend)/mcp-server/page.tsx',
+      'extensions/chatgpt/plugin.json',
+      'extensions/claude/connector.json',
+      'extensions/mcp-registry/server.json',
+    ]) {
+      const claims = [...readFileSync(path.join(root, file), 'utf8').matchAll(/(\d{2},\d{3})\+/g)]
+      expect(claims.length).toBeGreaterThan(0)
+      for (const [, claim] of claims) {
+        expect(Number(claim.replace(',', ''))).toBeLessThanOrEqual(summary.totals.facilities)
+      }
+    }
   })
 
   it('the featured pool is a coordinate-complete, region-capped subset', () => {

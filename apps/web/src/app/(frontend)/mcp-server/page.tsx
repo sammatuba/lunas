@@ -7,12 +7,12 @@ const MCP_TOOLS = [
   {
     name: 'search_facilities',
     summary:
-      'Search 17,600+ Philippine facilities by free text, care category, alias-aware region (e.g. NCR, Metro Manila, CALABARZON), province, city/municipality, ownership, or hospital level.',
+      'Search 14,700+ Philippine facilities by free text, care category, alias-aware region (e.g. NCR, Metro Manila, CALABARZON), province, city/municipality, ownership, or hospital level.',
   },
   {
     name: 'get_facility',
     summary:
-      'Fetch one complete verbatim registry record by DOH NHFR code or PhilHealth stable ID, including its canonical Lunas citation URL.',
+      'Fetch one complete registry record by its facility ID, showing the DOH and PhilHealth values where both record it, with its canonical Lunas citation URL.',
   },
   {
     name: 'find_facilities_near',
@@ -175,8 +175,8 @@ export default function McpServerPage() {
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
           <span>
-            Every MCP response mirrors official DOH NHFR and PhilHealth snapshots verbatim and cites
-            canonical facility URLs on Lunas. Review our{' '}
+            Every MCP response takes its values from official DOH NHFR and PhilHealth snapshots and
+            cites canonical facility URLs on Lunas. Review our{' '}
             <a className="underline underline-offset-4" href="/about">
               data provenance
             </a>
@@ -200,7 +200,7 @@ export function generateMetadata(): Metadata {
   return {
     title: 'MCP Server',
     description:
-      'Connect ChatGPT, Claude, Gemini, or any MCP client to Lunas (https://lunas.sammatuba.com/mcp) to search 17,600+ official Philippine DOH NHFR and PhilHealth health facilities.',
+      'Connect ChatGPT, Claude, Gemini, or any MCP client to Lunas (https://lunas.sammatuba.com/mcp) to search 14,700+ official Philippine DOH NHFR and PhilHealth health facilities.',
     alternates: {
       canonical: '/mcp-server',
     },

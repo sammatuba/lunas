@@ -12,6 +12,7 @@ pnpm -r --if-present typecheck
 uv run --project packages/data-foundation ruff check packages/data-foundation
 uv run --project packages/data-foundation ruff format --check packages/data-foundation
 uv run --project packages/data-foundation pytest -q packages/data-foundation/tests
+uv run --project packages/data-foundation pytest -q apps/web/scripts/philhealth
 pnpm -r --if-present test:unit
 pnpm --filter @lunas/web test:int
 node ./scripts/agent-doctor.mjs

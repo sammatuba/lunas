@@ -156,7 +156,7 @@ describe('Lunas MCP protocol & marketplace compliance', () => {
 })
 
 describe('regional alias normalization', () => {
-  it('resolves common aliases and PDF line-wrap variants for Philippine regions', () => {
+  it('resolves common aliases and recorded misspellings for Philippine regions', () => {
     expect(resolveRegionValues('Metro Manila')).toEqual(['NATIONAL CAPITAL REGION (NCR)'])
     expect(resolveRegionValues('NCR')).toEqual(['NATIONAL CAPITAL REGION (NCR)'])
     expect(resolveRegionValues('CALABARZON')).toEqual([
@@ -225,6 +225,21 @@ describe('Lunas MCP tool execution', () => {
     expect(queries[0].binds).toContain('REGION IV-A (CALABAR ZON)')
   })
 
+  it('search_facilities free text reaches rows whose recorded region is misspelled', async () => {
+    const { env, queries } = createMockEnv({ first: () => ({ total: 0 }), all: () => [] })
+    await handleRpc(env, {
+      jsonrpc: '2.0',
+      id: 's2',
+      method: 'tools/call',
+      params: { name: 'search_facilities', arguments: { query: 'dialysis calabarzon' } },
+    })
+    expect(queries[0].binds.slice(0, 3)).toEqual([
+      '%dialysis%',
+      '%calabarzon%',
+      'REGION IV-A (CALABAR ZON)',
+    ])
+  })
+
   it('get_facility omits googleMapsUrl when coordinates are absent', async () => {
     const { env } = createMockEnv({
       first: () => ({ ...sampleFacility, facilityId: 'PH0001', latitude: null, longitude: null }),
@@ -242,6 +257,23 @@ describe('Lunas MCP tool execution', () => {
       'https://lunas.sammatuba.com/facilities/PH0001',
     )
     expect(body.result.structuredContent.googleMapsUrl).toBeNull()
+  })
+
+  it('returns what PhilHealth lists for a facility whose fields follow DOH', async () => {
+    const secondaryRecord = { facilityId: 'PH0001', bedCapacity: 80, filledFields: ['ownership'] }
+    const { env } = createMockEnv({
+      first: () => ({ ...sampleFacility, secondaryRecord: JSON.stringify(secondaryRecord) }),
+    })
+    const response = await handleRpc(env, {
+      jsonrpc: '2.0',
+      id: 'g2',
+      method: 'tools/call',
+      params: { name: 'get_facility', arguments: { facilityId: 'DOH0001' } },
+    })
+    const body = (await response.json()) as {
+      result: { structuredContent: { secondaryRecord: unknown } }
+    }
+    expect(body.result.structuredContent.secondaryRecord).toEqual(secondaryRecord)
   })
 
   it('find_facilities_near ranks candidates by haversine distance and validates PH bounds', async () => {
@@ -325,7 +357,7 @@ describe('Lunas MCP tool execution', () => {
     })
   })
 
-  it('registry_summary merges PDF-wrap region variants into canonical regions', async () => {
+  it('registry_summary merges misspelled region variants into canonical regions', async () => {
     const { env } = createMockEnv({
       first: () => ({ facilities: 1952, withCoordinates: 200 }),
       all: (sql) => {

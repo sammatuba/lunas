@@ -32,6 +32,26 @@ export function isoInstantOrNull(value: unknown): string | null {
 
 const ISO_INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
 
+function secondaryRecordOf(value: unknown) {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const record = value as Record<string, unknown>
+  return {
+    address: textOrNull(record.address),
+    bedCapacity: numberOrNull(record.bedCapacity),
+    cityMunicipality: textOrNull(record.cityMunicipality),
+    email: textOrNull(record.email),
+    facilityId: textOrNull(record.facilityId) ?? '',
+    filledFields: Array.isArray(record.filledFields) ? record.filledFields : [],
+    phone: textOrNull(record.phone),
+    province: textOrNull(record.province),
+    serviceCapability: textOrNull(record.serviceCapability),
+    sourceUpdatedAt: isoInstantOrNull(record.sourceUpdatedAt),
+    sourceUrl: textOrNull(record.sourceUrl) ?? '',
+  }
+}
+
 function normalizeRow(row: Record<string, unknown>) {
   return {
     accreditationExpiries: textOrNull(row.accreditationExpiries),
@@ -51,6 +71,7 @@ function normalizeRow(row: Record<string, unknown>) {
     phone: textOrNull(row.phone),
     province: textOrNull(row.province) ?? '',
     region: textOrNull(row.region) ?? '',
+    secondaryRecord: secondaryRecordOf(row.secondaryRecord),
     serviceCapability: textOrNull(row.serviceCapability),
     sourceUpdatedAt: isoInstantOrNull(row.sourceUpdatedAt),
     sourceUrl: textOrNull(row.sourceUrl) ?? '',

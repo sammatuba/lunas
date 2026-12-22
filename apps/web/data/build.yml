@@ -19,5 +19,20 @@ sources:
     receiptPath: ../../../.local/raw/nhfr/receipts/nhfr-animal-bite-center.json
     csvPath: ../../../.local/raw/nhfr/animal-bite-center/all.csv
   - sourceId: philhealth-accredited-2026-11
-    receiptPath: ../../../.local/raw/philhealth-accredited-2026-11/receipt.json
-    csvPath: ../../../.local/raw/philhealth-accredited-2026-11/all.csv
+    receiptPath: ../../../.local/raw/philhealth-accredited-2026-11-r2/receipt.json
+    csvPath: ../../../.local/raw/philhealth-accredited-2026-11-r2/all.csv
+# Facilities both DOH and PhilHealth record, matched and written for review by
+# scripts/match-sources.py. DOH values always win; these fields are filled from
+# PhilHealth only where DOH records nothing. sourceUpdatedAt is left out so a
+# PhilHealth list date never dates a DOH record.
+crosswalk:
+  path: doh-philhealth-crosswalk.csv
+  fill:
+    - ownership
+    - address
+    - phone
+    - email
+    - serviceCapability
+    - bedCapacity
+    - categories
+    - accreditationExpiries

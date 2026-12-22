@@ -2,8 +2,8 @@
  * Pure domain catalog helpers for the Lunas MCP server:
  *  - 7 care groups & 26 valid category slugs (mirroring apps/web)
  *  - 17 canonical Philippine regions with alias resolution and recorded
- *    source variants (including PDF line-wrap variants from official PhilHealth
- *    captures so queries like "CALABARZON" or "CAR" never miss rows)
+ *    source variants (including DOH NHFR names published with a stray space,
+ *    so queries like "CALABARZON" or "CAR" never miss rows)
  *  - Canonical citation URL builders and MCP server-card metadata
  */
 
@@ -249,6 +249,19 @@ export function resolveRegionValues(input: string): string[] | null {
   return match ? [...match.recordedValues] : null
 }
 
+/**
+ * Recorded spellings a typed word would miss: the word appears in the region's
+ * correct name but not in a misspelled variant ("calabarzon" vs "CALABAR ZON").
+ */
+export function misspelledRegionsFor(word: string): string[] {
+  const needle = word.toLowerCase()
+  return CANONICAL_REGIONS.flatMap(({ recordedValues: [correct, ...variants] }) =>
+    correct.toLowerCase().includes(needle)
+      ? variants.filter((variant) => !variant.toLowerCase().includes(needle))
+      : [],
+  )
+}
+
 export function categoryLabel(slug: string): string {
   return CATEGORY_LABEL_MAP.get(slug) ?? slug
 }
@@ -302,7 +315,7 @@ export function buildServerCard(siteUrl: string): Record<string, unknown> {
     title: 'Lunas — Philippine Health Facility Directory',
     version: '1.0.0',
     description:
-      'Public, read-only MCP reference server querying 17,600+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-accredited health facilities across 26 care categories.',
+      'Public, read-only MCP reference server querying 14,700+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-accredited health facilities across 26 care categories.',
     homepageUrl: `${base}/`,
     documentationUrl: `${base}/mcp-server`,
     provenanceUrl: `${base}/about`,

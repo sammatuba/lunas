@@ -24,6 +24,28 @@ export const FacilitySchema = z
   .strict()
 export type Facility = z.infer<typeof FacilitySchema>
 
+/**
+ * What a second source records for the same facility, verbatim. The facility's
+ * own fields keep the primary source's values; `filledFields` names the ones
+ * the primary leaves blank and this record supplies.
+ */
+export const SecondaryRecordSchema = z
+  .object({
+    facilityId: IdentifierSchema,
+    filledFields: z.array(z.string()),
+    province: z.string().nullable(),
+    cityMunicipality: z.string().nullable(),
+    address: z.string().nullable(),
+    phone: z.string().nullable(),
+    email: z.string().nullable(),
+    serviceCapability: z.string().nullable(),
+    bedCapacity: z.number().int().min(0).nullable(),
+    sourceUpdatedAt: IsoInstantSchema.nullable(),
+    sourceUrl: z.url(),
+  })
+  .strict()
+export type SecondaryRecord = z.infer<typeof SecondaryRecordSchema>
+
 export const HospitalFacilitySchema = FacilitySchema.extend({
   email: z.string().nullish(),
   website: z.string().nullish(),
@@ -40,5 +62,7 @@ export const HospitalFacilitySchema = FacilitySchema.extend({
    * source, rendered as 'slug YYYY-MM-DD' pairs joined by '; '.
    */
   accreditationExpiries: z.string().nullish(),
+  /** Set when two sources record this facility; null for a single source. */
+  secondaryRecord: SecondaryRecordSchema.nullish(),
 })
 export type HospitalFacility = z.infer<typeof HospitalFacilitySchema>

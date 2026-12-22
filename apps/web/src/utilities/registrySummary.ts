@@ -7,7 +7,7 @@ let summaryCache: RegistrySummary | null | undefined
 /**
  * Server-side read of the tiny summary artifact (Amendment 4): the landing's
  * hero stats and category-browser counts are prerendered from it at build
- * time instead of parsing the 17.6k-row registry JSON. The same file is also
+ * time instead of parsing the full registry JSON. The same file is also
  * fetched client-side by FacilityDiscovery's browser consumers — build and
  * runtime stay identical because both read the committed artifact.
  */

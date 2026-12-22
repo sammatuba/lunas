@@ -17,6 +17,7 @@
  * The visitor's coordinates, when shared, are only ever bound as SQL
  * parameters inside their own browser — they are never sent anywhere.
  */
+import { misspelledRegionsFor, resolveRegion } from './regions'
 
 const WASM_PART_URLS = ['/duckdb/duckdb.wasm.part0', '/duckdb/duckdb.wasm.part1']
 const WORKER_URL = '/duckdb/duckdb.worker.js'
@@ -57,6 +58,7 @@ export interface SearchParams {
   category?: string | null
   /** Any-of category slugs (a category group); rows matching one qualify. */
   categoryAny?: string[] | null
+  /** Canonical region slug, or any recorded spelling of the region. */
   region?: string | null
   province?: string | null
   serviceCapability?: string | null
@@ -200,7 +202,12 @@ async function bootEngine(): Promise<Engine> {
   await db.registerFileBuffer(PARQUET_NAME, parquetBytes)
 
   const connection = await db.connect()
-  await connection.query(`CREATE VIEW registry AS SELECT * FROM read_parquet('${PARQUET_NAME}')`)
+  // A returning visitor's service worker can serve the previous release's file
+  // once; naming the newer column here leaves it null instead of failing.
+  await connection.query(`
+    CREATE VIEW registry AS SELECT * FROM read_parquet('${PARQUET_NAME}')
+    UNION ALL BY NAME SELECT NULL::VARCHAR AS secondaryProvince WHERE false
+  `)
   setState('ready')
   return { db, connection }
 }
@@ -236,6 +243,15 @@ function categoryMatchSql(slug: string): string {
   return `('|' || categoriesResolved || '|') LIKE ${sqlString(`%|${likeEscape(slug)}|%`)} ESCAPE '\\'`
 }
 
+/** Matches every recorded spelling of a region, so a filter count always
+ * equals the region hub count even where the registry misspells the name. */
+function regionMatchSql(value: string): string {
+  const recorded = resolveRegion(value)?.recordedValues ?? [value]
+  return recorded.length === 1
+    ? `region = ${sqlString(recorded[0])}`
+    : `region IN (${recorded.map(sqlString).join(', ')})`
+}
+
 /** Multi-word AND search over the precomputed lowercase searchText column. */
 function searchSql(query: string): string {
   const words = query
@@ -244,9 +260,13 @@ function searchSql(query: string): string {
     .slice(0, 8)
     .filter((word) => word.length > 0)
   return words
-    .map(
-      (word) => `searchText LIKE ${sqlString(`%${likeEscape(word.toLowerCase())}%`)} ESCAPE '\\'`,
-    )
+    .map((word) => {
+      const match = `searchText LIKE ${sqlString(`%${likeEscape(word.toLowerCase())}%`)} ESCAPE '\\'`
+      const regions = misspelledRegionsFor(word)
+      return regions.length === 0
+        ? match
+        : `(${match} OR region IN (${regions.map(sqlString).join(', ')}))`
+    })
     .join(' AND ')
 }
 
@@ -275,18 +295,20 @@ export function filterConditions(params: {
     conditions.push(`(${anyOf.map(categoryMatchSql).join(' OR ')})`)
   }
   if (params.region) {
-    conditions.push(`region = ${sqlString(params.region)}`)
+    conditions.push(regionMatchSql(params.region))
   }
   if (params.province) {
-    conditions.push(`province = ${sqlString(params.province)}`)
+    // DOH and PhilHealth name some places differently ("CEBU" vs "CEBU CITY").
+    const province = sqlString(params.province)
+    conditions.push(`(province = ${province} OR secondaryProvince = ${province})`)
   }
   if (params.serviceCapability === '~unrecorded') {
     conditions.push('serviceCapability IS NULL')
   } else if (params.serviceCapability) {
     conditions.push(`serviceCapability = ${sqlString(params.serviceCapability)}`)
   }
-  // Ownership is recorded for PhilHealth rows and the NHFR animal-bite
-  // capture, but not for NHFR hospitals — '~unrecorded' keeps those rows
+  // NHFR records no hospital ownership; hospitals PhilHealth also lists get it
+  // from there, and '~unrecorded' keeps the remaining rows
   // reachable instead of silently dropping them from every ownership view.
   if (params.ownership === '~unrecorded') {
     conditions.push('ownership IS NULL')
@@ -408,10 +430,11 @@ export async function distinctFilterValues(
   scope?: { region?: string | null },
 ): Promise<string[]> {
   const { connection } = await getEngine()
-  const where = scope?.region ? `WHERE region = ${sqlString(scope.region)} AND` : 'WHERE'
+  const where = scope?.region ? `WHERE ${regionMatchSql(scope.region)}` : ''
+  const values = column === 'province' ? 'unnest([province, secondaryProvince])' : column
   const sql = `
-    SELECT DISTINCT ${column} AS value FROM registry
-    ${where} length(${column}) > 0
+    SELECT DISTINCT value FROM (SELECT ${values} AS value FROM registry ${where})
+    WHERE length(value) > 0
     ORDER BY value ASC
   `
   const table = await connection.query<ArrowLikeTable>(sql)

@@ -8,7 +8,8 @@
 //   3. Generate sitemap.xml (shell + category hubs + region hubs + legal/MCP),
 //      facilities-sitemap.xml (every facility URL), robots.txt, llms.txt,
 //      llms-full.txt, .well-known/mcp/server-card.json, and IndexNow key file.
-//   4. Gate: fail the build if the export exceeds 20,000 files.
+//   4. Write _redirects: retired PhilHealth ids of merged facilities → DOH page.
+//   5. Gate: fail the build if the export exceeds 20,000 files.
 import {
   copyFileSync,
   existsSync,
@@ -20,6 +21,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
+import { retiredFacilityRedirects } from './retired-facilities.mjs'
 
 const outDir = path.join(process.cwd(), 'out')
 const artifactsDir = process.env.MAP_ARTIFACTS_DIR ?? path.join(process.cwd(), 'deployed-artifacts')
@@ -229,7 +231,7 @@ const exampleFacilityId = rows.length > 0 ? encodeURIComponent(rows[0].facilityI
 
 const llmsTxt = `# Lunas
 
-> Lunas (${SITE_URL}) is a public, provenance-backed directory and remote MCP reference server covering ${rows.length.toLocaleString('en-PH')} Philippine health facilities: every hospital and animal bite treatment center in the DOH National Health Facility Registry (NHFR), plus facilities recorded in official PhilHealth accredited-facility lists (dialysis, animal bite, TB-DOTS, maternity care, YAKAP, GAMOT, laboratories, and more). Every record mirrors the official registry verbatim — Lunas adds no claims, publishes no unrecorded operating hours, and never infers missing data. Web search runs locally in the visitor's browser (DuckDB-WASM over Parquet); user coordinates never leave the device.
+> Lunas (${SITE_URL}) is a public, provenance-backed directory and remote MCP reference server covering ${rows.length.toLocaleString('en-PH')} Philippine health facilities: every hospital and animal bite treatment center in the DOH National Health Facility Registry (NHFR), plus facilities recorded in official PhilHealth accredited-facility lists (dialysis, animal bite, TB-DOTS, maternity care, YAKAP, GAMOT, laboratories, and more). Values come verbatim from those registries; where both record the same facility, DOH values lead, PhilHealth fills the blanks, and differing values are shown side by side. Lunas adds no claims, publishes no unrecorded operating hours, and never infers missing data. Web search runs locally in the visitor's browser (DuckDB-WASM over Parquet); user coordinates never leave the device.
 
 Artifact snapshot built ${builtAt}${licenseNotes.length > 0 ? `; recorded source licenses: ${licenseNotes.join('; ')}` : ''}.
 
@@ -298,7 +300,7 @@ writeFileSync(
       title: 'Lunas — Philippine Health Facility Directory',
       version: '1.0.0',
       description:
-        'Public, read-only MCP reference server querying 17,600+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-accredited health facilities across 26 care categories.',
+        'Public, read-only MCP reference server querying 14,700+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-accredited health facilities across 26 care categories.',
       homepageUrl: `${SITE_URL}/`,
       documentationUrl: `${SITE_URL}/mcp-server`,
       provenanceUrl: `${SITE_URL}/about`,
@@ -332,7 +334,16 @@ try {
   console.log('postbuild: no indexnow.key — IndexNow key file not staged')
 }
 
-// --- 4. file-count gate ----------------------------------------------------
+// --- 4. retired facility ids -----------------------------------------------
+writeFileSync(
+  path.join(outDir, '_redirects'),
+  retiredFacilityRedirects(
+    readFileSync(path.join(process.cwd(), 'data', 'doh-philhealth-crosswalk.csv'), 'utf8'),
+    new Set(facilities.map((facility) => facility.facilityId)),
+  ),
+)
+
+// --- 5. file-count gate ----------------------------------------------------
 const finalCount = walk(outDir).length
 const parquetBytes = statSync(path.join(dataOut, 'facilities.parquet')).size
 

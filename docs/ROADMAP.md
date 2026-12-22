@@ -9,7 +9,9 @@
 ## Next milestones (post-launch)
 
 - **Live Cloudflare cutover to `lunas.sammatuba.com`**: deploy `lunas-web`, `lunas-mcp`, and `lunas-og` to `sammatuba.com` zone routes, verify live TLS + `206` basemap ranges + `/mcp` + `/og/*`, and submit to ChatGPT, Claude Connectors, Gemini Extensions, and Official MCP Registry.
+- **Reseed D1 with the corrected registry in the same release as the site**: the 2026-12-22 re-derivation of the November PhilHealth capture restored about 1,300 dropped antenatal rows, merged repeated facilities, and joined 767 hospitals and bite centers that both DOH and PhilHealth record (17,627 → 14,746 records). 3,679 published facility ids are retired by it, so decide between redirects and 404s before deploying. Seed D1 before deploying `lunas-mcp`: the new Worker reads the `secondaryRecord` column, and the seed recreates the table.
 - **Data freshness & cross-source reconciliation**:
   - Re-check DOH NHFR ArcGIS access and PhilHealth Birthing Homes (`MCP_073126.pdf`) on next capture cycle.
-  - Design a reviewed, auditable NHFR ↔ PhilHealth cross-source matching rule so coordinate-bearing NHFR records enrich with PhilHealth accreditation categories without fabricating coordinates or merging ambiguous facilities.
+  - After every capture, run `mise run data:match` and review the diff of `apps/web/data/doh-philhealth-crosswalk.csv`, then `mise run data:build`; the build refuses a stale crosswalk.
+  - Review `apps/web/data/doh-philhealth-unmatched.csv`: same-name candidates left separate because the city is spelled differently, the category is missing, or nothing else agrees.
 - **Scale beyond 20,000 static files (if needed)**: evaluate edge-cached HTML rendering from the shared D1 database for long-tail city × category programmatic SEO pages (eliminates both the 20k asset cap and 40-minute full static uploads).

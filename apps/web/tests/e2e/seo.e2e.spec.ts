@@ -42,14 +42,17 @@ function parseJsonLd(raw: string | null): Record<string, unknown> {
   return JSON.parse(raw as string) as Record<string, unknown>
 }
 
-// Two record shapes exist in the registry and both must carry metadata: NHFR
-// rows carry coordinates (never recorded categories), PhilHealth rows carry
-// recorded categories (never coordinates). The artifact set always contains
-// both; expectations branch on what each record actually holds.
+// Records from a single source must both carry metadata: NHFR-only rows have
+// coordinates but no recorded categories, PhilHealth-only rows the reverse.
+// (Facilities both sources record have both; see frontend.e2e.spec.ts.)
 const geoFacility =
-  facilities.find((facility) => facility.latitude !== null && facility.phone !== null) ??
+  facilities.find(
+    (facility) =>
+      facility.latitude !== null && facility.phone !== null && facility.categories === null,
+  ) ?? facilities[0]
+const listedFacility =
+  facilities.find((facility) => facility.categories !== null && facility.latitude === null) ??
   facilities[0]
-const listedFacility = facilities.find((facility) => facility.categories !== null) ?? facilities[0]
 
 test.describe('home page', () => {
   test('carries a canonical URL and WebSite JSON-LD', async ({ page }) => {
@@ -106,8 +109,8 @@ test.describe('facility profile page', () => {
     const description = await page.locator('meta[name="description"]').getAttribute('content')
     expect(description).toBeTruthy()
     expect(description as string).toContain(geoFacility.cityMunicipality)
-    // No recorded categories on coordinate-bearing rows — the listing clause
-    // must be absent, and no page ever claims current accreditation.
+    // PhilHealth does not list this facility, so the listing clause must be
+    // absent, and no page ever claims current accreditation.
     expect(description as string).not.toContain('PhilHealth lists')
     expect(description as string).not.toContain('is accredited')
 

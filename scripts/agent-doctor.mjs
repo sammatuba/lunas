@@ -25,7 +25,7 @@ if (
   throw new Error(`mise task surface differs: ${[...declaredTasks].sort().join(', ')}`)
 }
 
-const laneVerbs = new Set(['dev', 'review', 'deploy', 'seed', 'fixture', 'build'])
+const laneVerbs = new Set(['dev', 'review', 'deploy', 'seed', 'fixture', 'match', 'build'])
 for (const task of declaredTasks) {
   if (expectedTasks.has(task)) continue
   if (

@@ -3,6 +3,8 @@ min_version = "2026.8.0"
 [settings]
 experimental = true
 lockfile = true
+# Put the pinned tools ahead of any other node or pnpm already on PATH.
+activate_aggressive = true
 
 [tools]
 node = "24.15.0"
@@ -45,6 +47,10 @@ run = "./scripts/verify.sh"
 [tasks."data:fixture"]
 description = "Build and verify committed Lunas data fixtures"
 run = "./apps/web/scripts/data-fixture.sh"
+
+[tasks."data:match"]
+description = "Rematch DOH and PhilHealth records after a new capture, for review before data:build"
+run = "uv run --project packages/data-foundation python apps/web/scripts/match-sources.py"
 
 [tasks."data:build"]
 description = "Build official captured Lunas registry data"

@@ -1,7 +1,7 @@
 // OG image production worker (distribution phase 3 — accepted intent:
 // docs/intents/health-facility-finder/OG-CARDS-PRODUCTION-INTENT.md,
 // promoted from the rubric-#2 POC). Per-facility social/AI preview cards
-// served dynamically from a Worker + D1, so 17,627 cards cost ZERO files
+// served dynamically from a Worker + D1, so a card per facility cost ZERO files
 // against the 20,000 free-plan asset cap (static per-facility images are
 // impossible on the current plan — see Amendment 5).
 //

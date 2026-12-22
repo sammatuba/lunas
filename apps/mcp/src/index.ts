@@ -22,6 +22,7 @@ import {
   CATEGORY_SLUGS,
   categoryLabel,
   FACILITY_CATEGORIES,
+  misspelledRegionsFor,
   normalizeSiteUrl,
   resolveCanonicalRegion,
   resolveCategorySlugs,
@@ -45,6 +46,7 @@ const CORS_HEADERS: Record<string, string> = {
 
 const SERVER_INSTRUCTIONS =
   'Lunas queries official Philippine DOH National Health Facility Registry (NHFR) and PhilHealth accredited-facility records verbatim. ' +
+  'Where both record the same facility, its fields hold the DOH values and secondaryRecord holds what PhilHealth lists; secondaryRecord.filledFields names the fields DOH leaves blank and PhilHealth supplies. Mention it when the two disagree. ' +
   'Always cite the canonical facilityUrl (https://lunas.sammatuba.com/facilities/{facilityId}) when referencing a facility. ' +
   'Never invent operating hours, coordinates, or current accreditation guarantees beyond the captured snapshot; remind users to confirm details directly with the facility. ' +
   'Call list_categories to inspect valid category slugs, and pass common region names (e.g. NCR, Metro Manila, CALABARZON, Central Visayas, Davao) — Lunas normalizes regional aliases automatically.'
@@ -105,6 +107,7 @@ const FACILITY_FIELDS = [
   'bedCapacity',
   'categories',
   'sourceUrl',
+  'secondaryRecord',
 ] as const
 
 const READ_ONLY_ANNOTATIONS = {
@@ -119,7 +122,7 @@ export const TOOLS = [
     name: 'search_facilities',
     title: 'Search Philippine Health Facilities',
     description:
-      'Search 17,600+ official Philippine health facilities (DOH NHFR hospitals, animal bite treatment centers, and 26 PhilHealth-accredited care categories). Supports multi-word free text plus optional filters for category, region (aliases like NCR, Metro Manila, CALABARZON, Cebu/Region 7 supported), province, city/municipality, ownership, and hospital service capability. Returns verbatim registry records with canonical Lunas citation URLs.',
+      'Search 14,700+ official Philippine health facilities (DOH NHFR hospitals, animal bite treatment centers, and 26 PhilHealth-accredited care categories). Supports multi-word free text plus optional filters for category, region (aliases like NCR, Metro Manila, CALABARZON, Cebu/Region 7 supported), province, city/municipality, ownership, and hospital service capability. Returns registry records with canonical Lunas citation URLs.',
     annotations: {
       title: 'Search Philippine Health Facilities',
       ...READ_ONLY_ANNOTATIONS,
@@ -172,7 +175,7 @@ export const TOOLS = [
     name: 'get_facility',
     title: 'Get Health Facility Record',
     description:
-      'Fetch the complete verbatim registry record for one Philippine health facility by its registry ID (DOH NHFR facility code or PhilHealth-derived stable ID), including its canonical Lunas URL and Google Maps directions link when coordinates are recorded.',
+      'Fetch the complete registry record for one Philippine health facility by its facilityId (a DOH NHFR code, or a PhilHealth-derived ID for facilities only PhilHealth records), including what PhilHealth lists in secondaryRecord when both sources record it, its canonical Lunas URL and Google Maps directions link when coordinates are recorded.',
     annotations: {
       title: 'Get Health Facility Record',
       ...READ_ONLY_ANNOTATIONS,
@@ -276,11 +279,18 @@ function enrichFacilityRow(row: Record<string, unknown>, siteUrl: string): Recor
   const longitude = typeof row.longitude === 'number' ? row.longitude : null
   return {
     ...row,
+    secondaryRecord:
+      typeof row.secondaryRecord === 'string' ? JSON.parse(row.secondaryRecord) : null,
     categoryList,
     categoryLabels: categoryList.map((slug) => categoryLabel(slug)),
     facilityUrl: buildFacilityUrl(siteUrl, facilityId),
     googleMapsUrl: buildGoogleMapsUrl(latitude, longitude),
   }
+}
+
+/** A value PhilHealth records for a facility whose own columns follow DOH. */
+function secondarySql(field: 'address' | 'cityMunicipality' | 'province'): string {
+  return `COALESCE(json_extract(secondaryRecord, '$.${field}'), '')`
 }
 
 function categoryMatchSql(column: string): string {
@@ -319,10 +329,14 @@ async function runTool(
       const query = typeof args.query === 'string' ? args.query.trim() : ''
       if (query) {
         for (const token of query.split(/\s+/).slice(0, 8)) {
+          const match = `lower(name || ' ' || cityMunicipality || ' ' || province || ' ' || region || ' ' || address || ' ' || facilityType || ' ' || COALESCE(categories, '') || ' ' || ${secondarySql('cityMunicipality')} || ' ' || ${secondarySql('province')} || ' ' || ${secondarySql('address')}) LIKE ? ESCAPE '\\'`
+          const regions = misspelledRegionsFor(token)
           where.push(
-            "lower(name || ' ' || cityMunicipality || ' ' || province || ' ' || region || ' ' || address || ' ' || facilityType || ' ' || COALESCE(categories, '')) LIKE ? ESCAPE '\\'",
+            regions.length === 0
+              ? match
+              : `(${match} OR region IN (${regions.map(() => '?').join(', ')}))`,
           )
-          binds.push(`%${escapeLike(token.toLowerCase())}%`)
+          binds.push(`%${escapeLike(token.toLowerCase())}%`, ...regions)
         }
       }
 
@@ -340,9 +354,9 @@ async function runTool(
       if (typeof args.province === 'string' && args.province.trim()) {
         const term = `%${escapeLike(args.province.trim().toLowerCase())}%`
         where.push(
-          "(lower(province) LIKE ? ESCAPE '\\' OR lower(cityMunicipality) LIKE ? ESCAPE '\\')",
+          `(lower(province) LIKE ? ESCAPE '\\' OR lower(cityMunicipality) LIKE ? ESCAPE '\\' OR lower(${secondarySql('province')}) LIKE ? ESCAPE '\\')`,
         )
-        binds.push(term, term)
+        binds.push(term, term, term)
       }
 
       if (typeof args.cityMunicipality === 'string' && args.cityMunicipality.trim()) {

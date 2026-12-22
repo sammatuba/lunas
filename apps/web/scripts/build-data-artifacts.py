@@ -84,6 +84,8 @@ PARQUET_COLUMNS = [
     "accreditationExpiries",
     "sourceUrl",
     "sourceUpdatedAt",
+    "secondaryFacilityId",
+    "secondaryProvince",
     "searchText",
 ]
 
@@ -109,6 +111,10 @@ REGISTRY_JSON_COLUMNS = {
     "accreditationExpiries": "VARCHAR",
     "sourceUrl": "VARCHAR",
     "sourceUpdatedAt": "VARCHAR",
+    "secondaryRecord": (
+        "STRUCT(facilityId VARCHAR, cityMunicipality VARCHAR, "
+        "province VARCHAR, address VARCHAR)"
+    ),
 }
 
 CATEGORY_LABELS = {
@@ -218,7 +224,9 @@ def main() -> int:
     search_text_sql = f"""
         lower(concat_ws(' ',
             name, cityMunicipality, province, region, address, barangay,
-            {CATEGORIES_RESOLVED_SQL}
+            {CATEGORIES_RESOLVED_SQL},
+            secondaryRecord.cityMunicipality, secondaryRecord.province,
+            secondaryRecord.address
         ))
     """
     select_columns = []
@@ -227,6 +235,10 @@ def main() -> int:
             select_columns.append(f"{search_text_sql} AS searchText")
         elif column == "categoriesResolved":
             select_columns.append(f"{CATEGORIES_RESOLVED_SQL} AS categoriesResolved")
+        elif column == "secondaryFacilityId":
+            select_columns.append("secondaryRecord.facilityId AS secondaryFacilityId")
+        elif column == "secondaryProvince":
+            select_columns.append("secondaryRecord.province AS secondaryProvince")
         else:
             select_columns.append(column)
 

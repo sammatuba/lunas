@@ -41,6 +41,7 @@ import {
   warmEngine,
 } from '@/utilities/facilitiesQuery'
 import { basemapUrl } from '@/utilities/mapArtifacts'
+import { canonicalRegionCounts, resolveRegion } from '@/utilities/regions'
 
 // FacilityMap is client-only (maplibre WebGL); Next.js requires ssr:false via
 // dynamic() so the server never imports the map bundle.
@@ -215,9 +216,10 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     // Deep links (?region=…, ?category=…) carry filter intent; surface the
     // filters panel so the applied filter is visible rather than hidden.
     const searchParams = new URLSearchParams(window.location.search)
-    const regionParam = searchParams.get('region')
+    // Older links carry a recorded region name instead of the slug.
+    const regionParam = resolveRegion(searchParams.get('region'))
     if (regionParam) {
-      setFilters((current) => ({ ...current, region: regionParam }))
+      setFilters((current) => ({ ...current, region: regionParam.slug }))
       setFiltersOpen(true)
     }
     const categoryParam = searchParams.get('category')
@@ -286,7 +288,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
   )
 
   // Results follow intent. The windowing limit re-runs the SQL with a larger
-  // LIMIT (columnar scans over 17.6k rows are sub-millisecond; no caching
+  // LIMIT (columnar scans over the registry are sub-millisecond; no caching
   // layer needed).
   const signature = filtersSignature(filters, userOrigin)
   const signatureRef = useRef(signature)
@@ -729,9 +731,9 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 value={filters.region}
               >
                 <option value={NO_FILTER}>All regions</option>
-                {(summary?.regions ?? []).map((entry) => (
-                  <option key={entry.region} value={entry.region}>
-                    {entry.region}
+                {canonicalRegionCounts(summary?.regions ?? []).map(({ region }) => (
+                  <option key={region.slug} value={region.slug}>
+                    {region.label}
                   </option>
                 ))}
               </select>
