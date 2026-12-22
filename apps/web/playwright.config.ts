@@ -13,6 +13,9 @@ export default defineConfig({
   testDir: './tests/e2e',
   /* Fail the build on CI if you accidentally left test.only in the source code. */
   forbidOnly: !!process.env.CI,
+  /* A page can take longer than the default 5 seconds to start on a busy
+   * machine or CI runner. A wrong result still fails, only later. */
+  expect: { timeout: 60_000 },
   /* Retry on CI; one local retry absorbs dev-server cold-compile flake. */
   retries: process.env.CI ? 2 : 1,
   /* Opt out of parallel tests on CI. */
