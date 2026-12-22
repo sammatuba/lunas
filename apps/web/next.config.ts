@@ -13,8 +13,10 @@ const dirname = path.dirname(__filename)
 const nextConfig: NextConfig = {
   output: 'export',
   // Next stamps this id into every page. Its default is random, which made every
-  // deploy upload all 15,000 pages again; with a fixed id, only pages that
-  // changed go up. Scripts and styles still carry their own content hashes.
+  // deploy upload all 15,000 pages again; with a fixed id, most unchanged pages
+  // keep their bytes and are skipped. About one in eight still differs, because
+  // Next writes the same content in a different order from build to build.
+  // Scripts and styles still carry their own content hashes.
   generateBuildId: () => 'lunas',
   images: {
     // Static export has no image-optimization server; the site ships no

@@ -38,9 +38,10 @@ const R2_OBJECT_KEY = 'basemap.pmtiles'
 // Must match wrangler's MAX_UPLOAD_SIZE_BYTES (300 * 1024 * 1024): above it
 // the wrangler put path refuses, below it the fast path is preferable.
 const WRANGLER_PUT_MAX_BYTES = 300 * 1024 * 1024
-// Far above a normal upload, so a stuck command ends with a message instead of
-// waiting forever.
-const WRANGLER_TIMEOUT_MS = 45 * 60 * 1000
+// Well above what each needs on a busy machine, so a stuck command ends with a
+// message instead of waiting forever.
+const QUICK_TIMEOUT_MS = 5 * 60 * 1000
+const UPLOAD_TIMEOUT_MS = 45 * 60 * 1000
 const R2_CREDENTIALS_HINT =
   `R2 multipart upload needs S3 credentials in ${path.relative(process.cwd(), path.join(appDir, '.env.r2'))} (gitignored): ` +
   'create an R2 API token (Dashboard → R2 → Manage R2 API Tokens → Create API ' +
@@ -102,17 +103,20 @@ const fileCount = (() => {
 console.log(`cf-deploy: deploying ${fileCount} static files from out/`)
 
 let lastOutput = ''
-function wrangler(args, { allowFailure = false, capture = false } = {}) {
+function wrangler(
+  args,
+  { allowFailure = false, capture = false, timeout = UPLOAD_TIMEOUT_MS } = {},
+) {
   lastOutput = ''
   const result = spawnSync('pnpm', ['exec', 'wrangler', ...args], {
     cwd: appDir,
     stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
     shell: process.platform === 'win32',
-    timeout: WRANGLER_TIMEOUT_MS,
+    timeout,
     killSignal: 'SIGKILL',
   })
   if (result.error?.code === 'ETIMEDOUT') {
-    fail(`wrangler ${args.join(' ')} gave no result in ${WRANGLER_TIMEOUT_MS / 60_000} minutes`)
+    fail(`wrangler ${args.join(' ')} gave no result in ${timeout / 60_000} minutes`)
   }
   if (capture) {
     lastOutput = `${result.stdout ?? ''}${result.stderr ?? ''}`
@@ -138,6 +142,7 @@ if (SKIP_R2) {
   const bucketStatus = wrangler(['r2', 'bucket', 'create', R2_BUCKET], {
     allowFailure: true,
     capture: true,
+    timeout: QUICK_TIMEOUT_MS,
   })
   bucketReady = bucketStatus === 0 || lastOutput.includes('10004')
   if (!bucketReady) {
