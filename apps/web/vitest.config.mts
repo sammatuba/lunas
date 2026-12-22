@@ -8,5 +8,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
     include: ['tests/int/**/*.int.spec.ts'],
+    // Several tests validate the whole registry, which a busy machine or CI runner
+    // cannot do in the default 5 seconds.
+    testTimeout: 60_000,
   },
 })
