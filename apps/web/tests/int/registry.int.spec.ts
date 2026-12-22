@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { HospitalFacilitySchema } from '@lunas/contracts'
 import { describe, expect, it } from 'vitest'
@@ -7,24 +7,13 @@ import { dailyFeatured, type FeaturedFacility, type FeaturedPool } from '@/utili
 import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
 
 /**
- * Integration tests against the real built artifacts (the production data
+ * Integration tests against the committed artifacts (the production data
  * plane): the provenance chain, the registry contract, and the deterministic
  * featured-rotation behavior over the full dataset — the same rows
  * the static site serves.
  */
 
-function resolveArtifactsDir(): string {
-  let directory = process.cwd()
-  for (;;) {
-    const candidate = path.join(directory, '.local', 'artifacts-lunas')
-    if (existsSync(candidate)) return candidate
-    const parent = path.dirname(directory)
-    if (parent === directory) throw new Error('artifacts dir not found; run data:build first')
-    directory = parent
-  }
-}
-
-const artifactsDir = resolveArtifactsDir()
+const artifactsDir = path.join(process.cwd(), 'deployed-artifacts')
 const manifest = JSON.parse(readFileSync(path.join(artifactsDir, 'manifest.json'), 'utf8')) as {
   artifacts?: Array<{ path: string; sha256: string }>
   rowCounts?: { published?: number }
@@ -36,7 +25,7 @@ function sha256OfFile(fileName: string): string {
     .digest('hex')
 }
 
-describe('real built artifacts', () => {
+describe('committed artifacts', () => {
   it('loads every published row from the real artifact', async () => {
     const registry = await loadFacilityRegistry()
     expect(registry.facilities.length).toBeGreaterThan(0)

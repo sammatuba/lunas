@@ -22,7 +22,7 @@
     "cf:typegen": "wrangler types --env-interface CloudflareEnv --include-runtime false cf-worker/cloudflare-env.d.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p cf-worker && tsc --noEmit -p cf-basemap-uploader",
     "perf:audit": "PERF_APP_SLUG=web PERF_PORT=3003 PERF_ROUTES=\"/ /about\" bash ../../scripts/perf-audit.sh",
-    "perf:ratchet": "LHCI_REPORTS_DIR=../../.local/lhci/web PERF_BUDGETS_PATH=performance-budgets.json PERF_RATCHET_SKIP_TYPES=document tsx ../../scripts/performance/ratchet.ts"
+    "perf:ratchet": "LHCI_REPORTS_DIR=$(ls -d ../../.local/lhci/web/runs/* | tail -1) PERF_BUDGETS_PATH=performance-budgets.json PERF_RATCHET_SKIP_TYPES=document tsx ../../scripts/performance/ratchet.ts"
   },
   "dependencies": {
     "@lunas/contracts": "workspace:*",

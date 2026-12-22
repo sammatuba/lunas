@@ -4,7 +4,7 @@
  * Reads LHR JSON reports from $LHCI_REPORTS_DIR (default `.lighthouseci`),
  * takes the median transferSize per resource type (document, font, image,
  * script, total) per audited URL, adds 10% headroom rounded up to whole KiB,
- * and merges the result into apps/animal-bite-centers/performance-budgets.json.
+ * and merges the result into apps/web/performance-budgets.json.
  * Existing lower budgets are never raised: the merged value is the minimum of
  * the existing and computed budgets.
  *
@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const BUDGETS_PATH =
   process.env.PERF_BUDGETS_PATH ??
-  path.join(ROOT, 'apps/health-facility-finder/performance-budgets.json')
+  path.join(ROOT, 'apps/web/performance-budgets.json')
 const RESOURCE_TYPES = ['document', 'font', 'image', 'script', 'total'] as const
 type ResourceType = (typeof RESOURCE_TYPES)[number]
 

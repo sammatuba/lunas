@@ -1,19 +1,19 @@
 {
-  "note": "Transfer budgets in bytes per route and resource type. Populated by scripts/performance/ratchet.ts from LHCI reports: ceil(median transferSize * 1.10 / 1024) * 1024 per resource type (document, font, image, script, total). Existing lower values are never raised automatically. 2026-11-11 re-baseline for the static-PWA pivot (Amendment 4): the audit origin is now scripts/static-server.mjs serving the export WITH gzip (matching Cloudflare's compressed transfer; the previous origin served raw bytes), documents are hand-baselined from cold visits (PERF_RATCHET_SKIP_TYPES=document), and the '/' script budget was raised 315,392 → 613,376 because the idle-time map bundle (MapLibre + the DuckDB-WASM loader) now hydrates after paint by design — the ~34 MB engine itself does not land inside the audit window and is a one-time cached download. Totals remained under the previous ceilings. 2026-11-18 (L-033): the \"/\" total is hand-set from the boot-inclusive median — the landing pre-warms the DuckDB engine at idle by design (warmEngine, requestIdleCallback timeout 4s), fetching the 33 MB wasm bundle; the old 1,134,592 B total was ratcheted from race-lucky traces that ended before the boot. The budget check now evaluates a fresh per-run report dir (scripts/perf-audit.sh runs/ staging) instead of the pooled archive. Per-type budgets cover the pre-boot window. \"/\" document hand-bumped 13,312 → 15,360 (og:image build measures 13,370 median; Turbopack variance, no home source change).",
+  "note": "Transfer budgets in bytes per route and resource type, set by `mise run perf:ratchet` from the latest perf:audit run: ceil(median transferSize * 1.10 / 1024) * 1024. Existing lower values are never raised automatically. The audit origin (scripts/static-server.mjs) serves the export with gzip, matching the compressed transfer in production. Documents are hand-baselined from cold visits (PERF_RATCHET_SKIP_TYPES=document). The \"/\" total includes the search index (about 0.6 MB), which the page fetches at idle.",
   "routes": {
     "/": {
       "document": 15360,
-      "font": 156672,
+      "font": 155648,
       "image": 0,
-      "script": 613376,
-      "total": 38359040
+      "script": 232448,
+      "total": 1091584
     },
     "/about": {
       "document": 13312,
-      "font": 156672,
+      "font": 155648,
       "image": 0,
-      "script": 315392,
-      "total": 1126400
+      "script": 205824,
+      "total": 392192
     }
   }
 }
