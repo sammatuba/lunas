@@ -1,0 +1,6 @@
+#!/bin/sh
+# pnpm's launchers call wslpath on WSL to look for a Windows copy of Node. That
+# asks Windows, and when Windows does not answer it never returns, so any pnpm
+# command can hang forever (it stopped a release on 2026-12-23). Nothing here
+# uses Windows Node: fail at once and the launcher keeps the Linux path.
+exit 1
