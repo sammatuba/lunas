@@ -38,10 +38,10 @@ const R2_OBJECT_KEY = 'basemap.pmtiles'
 // Must match wrangler's MAX_UPLOAD_SIZE_BYTES (300 * 1024 * 1024): above it
 // the wrangler put path refuses, below it the fast path is preferable.
 const WRANGLER_PUT_MAX_BYTES = 300 * 1024 * 1024
-// Well above what each needs on a busy machine, so a stuck command ends with a
-// message instead of waiting forever.
+// Far above what each needs, so a stuck command ends with a message instead of
+// waiting forever. A full upload took 8 to 40 minutes, depending on the machine.
 const QUICK_TIMEOUT_MS = 5 * 60 * 1000
-const UPLOAD_TIMEOUT_MS = 45 * 60 * 1000
+const UPLOAD_TIMEOUT_MS = 3 * 60 * 60 * 1000
 const R2_CREDENTIALS_HINT =
   `R2 multipart upload needs S3 credentials in ${path.relative(process.cwd(), path.join(appDir, '.env.r2'))} (gitignored): ` +
   'create an R2 API token (Dashboard → R2 → Manage R2 API Tokens → Create API ' +
@@ -116,7 +116,10 @@ function wrangler(
     killSignal: 'SIGKILL',
   })
   if (result.error?.code === 'ETIMEDOUT') {
-    fail(`wrangler ${args.join(' ')} gave no result in ${timeout / 60_000} minutes`)
+    // Only pnpm is stopped here: the wrangler it started can outlive it.
+    fail(
+      `wrangler ${args.join(' ')} did not finish in ${timeout / 60_000} minutes and may still be running; stop it before trying again`,
+    )
   }
   if (capture) {
     lastOutput = `${result.stdout ?? ''}${result.stderr ?? ''}`

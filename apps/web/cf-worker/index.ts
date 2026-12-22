@@ -8,9 +8,8 @@
 // session and the archive never hides behind an intermediary cache.
 
 interface Env {
-  // Present once the account's R2 is enabled and the hff-basemap binding
-  // deploys; until then the basemap route answers 503 (see HANDOFF owner
-  // follow-ups).
+  // Absent only after a deploy with HFF_SKIP_R2=1; the basemap route then
+  // answers 503.
   BASEMAP?: R2Bucket
   ASSETS: Fetcher
 }
