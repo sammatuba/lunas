@@ -1,7 +1,7 @@
 {
   "name": "@lunas/web",
   "version": "1.0.0",
-  "description": "Lunas — visitor-first static PWA directory of official DOH NHFR hospitals and PhilHealth-accredited facilities",
+  "description": "Lunas — visitor-first static PWA directory of official DOH NHFR hospitals and PhilHealth-listed facilities",
   "license": "MIT",
   "type": "module",
   "scripts": {

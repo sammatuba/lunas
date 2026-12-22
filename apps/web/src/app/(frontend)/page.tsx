@@ -209,7 +209,7 @@ export function generateMetadata(): Metadata {
     // landing page's own brand title.
     title: { absolute: 'Lunas' },
     description:
-      'Lunas — search and explore every hospital in the official DOH registry plus PhilHealth-accredited facilities across dialysis, animal bite treatment, TB-DOTS, maternity care, and more — on an interactive map or ranked by distance from you.',
+      'Lunas — search and explore every hospital in the official DOH registry plus PhilHealth-listed facilities across dialysis, animal bite treatment, TB-DOTS, maternity care, and more — on an interactive map or ranked by distance from you.',
     alternates: {
       canonical: '/',
     },

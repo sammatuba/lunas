@@ -9,7 +9,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Lunas — Philippine Health Facility Directory',
     short_name: 'Lunas',
     description:
-      'Search every hospital in the official DOH registry plus PhilHealth-accredited facilities — dialysis, animal bite treatment, TB-DOTS, maternity care and more — with an offline-capable, installable app.',
+      'Search every hospital in the official DOH registry plus PhilHealth-listed facilities — dialysis, animal bite treatment, TB-DOTS, maternity care and more — with an offline-capable, installable app.',
     start_url: '/',
     display: 'standalone',
     background_color: '#fafaf9',

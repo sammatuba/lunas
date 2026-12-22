@@ -123,7 +123,7 @@ export const TOOLS = [
     name: 'search_facilities',
     title: 'Search Philippine Health Facilities',
     description:
-      'Search 15,100+ official Philippine health facilities (DOH NHFR hospitals, animal bite treatment centers, and 26 PhilHealth-accredited care categories). Supports multi-word free text plus optional filters for category, region (aliases like NCR, Metro Manila, CALABARZON, Cebu/Region 7 supported), province, city/municipality, ownership, and hospital service capability. Returns registry records with canonical Lunas citation URLs.',
+      'Search 15,100+ official Philippine health facilities (DOH NHFR hospitals, animal bite treatment centers, and 26 PhilHealth-listed care categories). Supports multi-word free text plus optional filters for category, region (aliases like NCR, Metro Manila, CALABARZON, Cebu/Region 7 supported), province, city/municipality, ownership, and hospital service capability. Returns registry records with canonical Lunas citation URLs.',
     annotations: {
       title: 'Search Philippine Health Facilities',
       ...READ_ONLY_ANNOTATIONS,

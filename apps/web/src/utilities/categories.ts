@@ -30,7 +30,7 @@ export const CATEGORY_GROUPS: CategoryGroupMeta[] = [
   {
     id: 'hospitals',
     label: 'Hospitals',
-    description: 'DOH-registered hospitals and PhilHealth-accredited infirmaries',
+    description: 'DOH-registered hospitals and PhilHealth-listed infirmaries',
   },
   {
     id: 'emergency',
