@@ -95,7 +95,7 @@ export function generateMetadata(): Metadata {
   return {
     title: 'Philippine regions',
     description:
-      'Browse official DOH NHFR hospitals, animal bite centers, and PhilHealth-accredited facilities across all 17 Philippine regions on Lunas.',
+      'Browse official DOH NHFR hospitals, animal bite centers, and PhilHealth-listed facilities across all 17 Philippine regions on Lunas.',
     alternates: {
       canonical: '/regions',
     },

@@ -1,35 +1,35 @@
 {
   "artifacts": [
     {
-      "bytes": 2443774,
+      "bytes": 2517656,
       "path": "facilities.geojson",
-      "sha256": "ba6ef11d77abe7e162bee932d05256ac7a37435046e202ed70eb583cc1123f78"
+      "sha256": "9a8b5b11da72532db6b0bef77ea954376b20aa07ea0eec0915175be0fbb9cf76"
     },
     {
-      "bytes": 14171377,
+      "bytes": 14495124,
       "path": "facilities.json",
-      "sha256": "611955ea302d66f57ace049e8c6087adf1f52b31da598bb727717ba787502783"
+      "sha256": "127a5a84bb2fe8aeb90433502b2710467eedd93ec06d27ae1f9cebfefed1ddc7"
     },
     {
-      "bytes": 1417231,
+      "bytes": 1466154,
       "path": "facilities.parquet",
-      "sha256": "93cfc149ea55ac9ae97694b55536cb98362667c693e6aa0ff2ff6a54a7bbf061"
+      "sha256": "d79a34ad999ebadf5c35ea26359d80069651b79ebb0185ba4770021cdf4c53e6"
     },
     {
-      "bytes": 274142,
+      "bytes": 283454,
       "path": "quality-report.json",
-      "sha256": "bcf627ce71f535d4e2de62d97b4ccb27065681776773110092c0a5130a08c9e5"
+      "sha256": "72c24ae4d54320029b0c2cf20df9bd3072c66bf722eeeabff08eca027f72e6bb"
     }
   ],
-  "builtAt": "2026-12-22T12:12:40Z",
+  "builtAt": "2026-12-22T16:18:42Z",
   "duckdbVersion": "1.5.5",
   "rowCounts": {
     "equivalentDuplicates": 3,
-    "input": 15516,
-    "merged": 767,
-    "published": 14746,
+    "input": 16007,
+    "merged": 829,
+    "published": 15175,
     "rejected": 0,
-    "unmapped": 13340
+    "unmapped": 13769
   },
   "schemaVersion": 1,
   "sourceReceipt": {
@@ -54,11 +54,11 @@
       "sha256": "4815ee233e70c7ca7a128af1c3b6cc27783783c931e3fe61df4cddbe0538a280",
       "sourceUrl": "https://www.arcgis.com/home/item.html?id=a530cf3abd4d499ab5ab904207ab84ec"
     },
-    "philhealth-accredited-2026-11": {
+    "philhealth-accredited": {
       "license": "Official PhilHealth publication (public government information); no explicit license statement on the source page — republished with attribution and source links on the provenance page",
-      "notes": "CY 2026 accredited-facility lists, one PDF per accreditation package, linked from the index page. Captured files are the 26 PDFs plus all.csv, derived by apps/web/scripts/philhealth/extract_lists.py. sourceUpdatedAt is the update date each PDF states. The lists record no facility identifiers or coordinates: ids are derived (PH + sha1 of normalized name+municipality+province), coordinates are null, and rows sharing that key become one facility with all its categories. Where one list repeats a key, rows merge only at the same street address (id suffix = sha1 of it); rows it repeats there with different facts stay separate. Core fields come from the highest-priority list recording them (facility-class lists first); SEC G/P means Government/Private. The Birthing Homes list (MCP_073126.pdf) returns a 404 under both its July and September names and is recorded as unavailable at source.",
-      "retrievedAt": "2026-11-09T22:46:06Z",
-      "sha256": "935ae3d2a02f1b1f08d33c3f842f07436cc381cdceeec432ccfeba4ca8b20a93",
+      "notes": "Accredited-facility lists, one PDF per accreditation package, linked from the index page. Captured files are the 26 PDFs plus all.csv, derived by apps/web/scripts/philhealth/extract_lists.py. sourceUpdatedAt is the update date each PDF states. The lists record no facility identifiers or coordinates: ids are derived (PH + sha1 of normalized name+municipality+province), coordinates are null, and rows sharing that key become one facility with all its categories. Where one list repeats a key, rows merge only at the same street address (id suffix = sha1 of it); rows it repeats there with different facts stay separate. Core fields come from the highest-priority list recording them (facility-class lists first); SEC G/P means Government/Private. PhilHealth no longer links its Birthing Homes list (last seen as MCP_073126.pdf, a 404), so it is not included.",
+      "retrievedAt": "2026-12-22T13:57:08Z",
+      "sha256": "bfab00e7029a21b8bc99f848dfd9521b304db2f72648ed8cbb488dc96d18b97a",
       "sourceUrl": "https://www.philhealth.gov.ph/partners/providers/facilities/accredited/"
     }
   }

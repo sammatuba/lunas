@@ -245,7 +245,7 @@ describe('buildDatasetJsonLd', () => {
         retrievedAt: '2026-11-01T00:00:00.000Z',
       },
       {
-        sourceId: 'philhealth-accredited-2026-11',
+        sourceId: 'philhealth-accredited',
         sourceUrl: 'https://example.com/philhealth',
         license: 'Public domain - DOH NHFR',
         notes: null,

@@ -3,26 +3,30 @@
  "generator": "apps/web/scripts/build-data-artifacts.py",
  "inputs": {
   "facilities.json": {
-   "sha256": "611955ea302d66f57ace049e8c6087adf1f52b31da598bb727717ba787502783",
-   "bytes": 14171377
+   "sha256": "127a5a84bb2fe8aeb90433502b2710467eedd93ec06d27ae1f9cebfefed1ddc7",
+   "bytes": 14495124
   },
   "manifest.json": {
-   "sha256": "b844c7445d02f973d6e19a09c8efb9f6fb1c86fc6dbb37bf5490bade095d6957",
-   "builtAt": "2026-12-22T12:12:40Z"
+   "sha256": "ddac30b83e9ed03c2d955096b5c539f1167f5a30fbd41901d15761012a0bdc74",
+   "builtAt": "2026-12-22T16:18:42Z"
   }
  },
  "outputs": {
   "facilities.parquet": {
-   "sha256": "afaab2e16699c886f5b02bef2b99b68d8981d2fc79c3ffe01fca961b0cfa7575",
-   "bytes": 1303461
+   "sha256": "2dbf62fa1ae1993303e0de194b858e6a11955e1db5c7c285416d48fefd11519c",
+   "bytes": 1340804
+  },
+  "facilities-index.json": {
+   "sha256": "8163343e487142511bc61c4774cca869f48758eca85ce159289adf3a86f241fd",
+   "bytes": 2451999
   },
   "summary.json": {
-   "sha256": "1052368d3dc370aa4f86a48c9a5bd5b27263ee6121d1e6acf00a56a18d688e7e",
-   "bytes": 4729
+   "sha256": "a21b7facfc78a421fd7538c89b67765c65da5c4f072ddd83df51d0eaeb057059",
+   "bytes": 4763
   },
   "featured.json": {
-   "sha256": "a586abb05df5f592a717c7f6737a00b251767f04ca693b9e24d6c83a74952e8a",
-   "bytes": 57429
+   "sha256": "0d8b732b71d77ead2f61cdfe1061d4e8056da307277c57a5a7e3ef8d5e507976",
+   "bytes": 57481
   }
  },
  "policy": {

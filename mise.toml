@@ -15,7 +15,7 @@ opencode = "1.18.22"
 "github:protomaps/go-pmtiles" = "1.31.2"
 
 [tasks.bootstrap]
-description = "Install locked dependencies and pinned release tools"
+description = "Install locked dependencies and the pinned basemap archive"
 run = "./scripts/bootstrap.sh"
 
 [tasks.check]
@@ -47,6 +47,18 @@ run = "./scripts/verify.sh"
 [tasks."data:fixture"]
 description = "Build and verify committed Lunas data fixtures"
 run = "./apps/web/scripts/data-fixture.sh"
+
+[tasks."data:basemap"]
+description = "Download the pinned basemap archive a fresh clone lacks"
+run = "node apps/web/scripts/fetch-basemap.mjs"
+
+[tasks."data:capture"]
+description = "Capture PhilHealth's current lists if any changed (--check only reports)"
+run = "uv run --no-project --with pdfplumber==0.11.11 python apps/web/scripts/philhealth/capture_lists.py"
+
+[tasks."data:archive"]
+description = "Copy a source capture to (put) or from (get) the private R2 archive"
+run = "./apps/web/scripts/archive-capture.sh"
 
 [tasks."data:match"]
 description = "Rematch DOH and PhilHealth records after a new capture, for review before data:build"

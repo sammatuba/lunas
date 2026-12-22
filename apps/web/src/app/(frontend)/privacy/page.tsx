@@ -43,9 +43,9 @@ export default function PrivacyPolicyPage() {
           </h2>
           <p>
             On the Lunas website, facility search and distance ranking execute entirely inside your
-            browser using DuckDB-WASM over a static Parquet file. When you optionally grant browser
-            location permission to rank nearby facilities, your coordinates remain strictly on your
-            device and are never transmitted to Lunas servers.
+            browser over a static file it downloads once. When you optionally grant browser location
+            permission to rank nearby facilities, your coordinates remain strictly on your device
+            and are never transmitted to Lunas servers.
           </p>
         </section>
 

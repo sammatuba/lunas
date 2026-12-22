@@ -1,6 +1,19 @@
 schemaVersion: 1
+# DOH's export replaced every "Ñ" with "?" or U+FFFD ("PARA?AQUE"). These are all
+# the damaged words it holds, each reviewed; the build stops on any other.
+x-nhfr-lost-letters: &nhfr-lost-letters
+  marks: "?\uFFFD"
+  fields: [name, cityMunicipality, barangay, address]
+  words:
+    [
+      BAÑAG, BAÑOS, BIÑAN, BIÑANG, DASMARIÑAS, DOÑA, ESPAÑA, HOFILEÑA, IBAÑEZ,
+      MALACAÑANG, MARAÑON, MONTAÑER, MUÑOZ, NAPEÑAS, NIÑO, OÑATE, OSEMEÑA, OSMEÑA,
+      PARAÑAQUE, PEÑAFRANCIA, PEÑAPLATA, PEÑARANDA, PEÑARRUBIA, PEQUEÑO, PIÑAS,
+      SEÑOR, SEÑORA, TAÑADA, TAÑEDO, TAÑO, TAÑONG, VIÑA,
+    ]
 sources:
   nhfr-hospital:
+    lostLetters: *nhfr-lost-letters
     columns:
       fac_code: facilityId
       fac_name: name
@@ -43,6 +56,7 @@ sources:
   # ownership string. precision_ '0' (one row) is unmatched by the value map
   # and falls back to 'unknown' — never overstating registry precision.
   nhfr-abtc:
+    lostLetters: *nhfr-lost-letters
     columns:
       Facility_C: facilityId
       Facility_N: name
@@ -73,6 +87,7 @@ sources:
           Low: approximate
           low: approximate
   nhfr-animal-bite-center:
+    lostLetters: *nhfr-lost-letters
     columns:
       Facility_C: facilityId
       Facility_N: name
@@ -109,7 +124,7 @@ sources:
   # `categories`/`accreditationExpiries` carry the per-package accreditation
   # facts as extra columns. Region headers are mapped to the correctly spelled
   # NHFR region names by the extractor so one filter dimension serves both.
-  philhealth-accredited-2026-11:
+  philhealth-accredited:
     columns:
       facilityId: facilityId
       name: name

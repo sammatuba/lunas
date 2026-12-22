@@ -10,6 +10,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
+import capture_lists
 import extract_lists as ex
 
 
@@ -140,3 +141,24 @@ def test_philhealth_regions_never_inherit_the_nhfr_misspellings() -> None:
         for name in ex.REGION_MAP.values()
         if "BAR ZON" in name or "TRA TIVE" in name
     ]
+
+
+def test_capture_accepts_new_dates_but_not_a_changed_set_of_lists() -> None:
+    names = [f"{stem}_013127.pdf" for _, stem, _ in ex.LISTS]
+    assert capture_lists.unexpected(names) == []
+    assert capture_lists.unexpected(names[1:] + ["NEWLIST_013127.pdf"]) == [
+        "new list: NEWLIST_013127.pdf",
+        "no longer linked: HOSP",
+    ]
+    assert capture_lists.unexpected([*names, "HOSP.pdf"]) == ["linked twice: HOSP"]
+
+
+def test_double_encoded_text_is_decoded_back() -> None:
+    assert ex.join_text_cell("LAS PI\u00c3\u2018AS\nCITY") == "LAS PI\u00d1AS CITY"
+    assert ex.join_text_cell("LAS PI\u00d1AS") == "LAS PI\u00d1AS"
+    assert ex.join_email_cell("do\u00c3\u00b1a@mail.com") == "do\u00f1a@mail.com"
+
+
+def test_unknown_broken_characters_stop_the_run() -> None:
+    assert ex.broken_characters([row("yakap", 1, name="PI\u00d1AS")]) == []
+    assert len(ex.broken_characters([row("yakap", 2, street="PI\u00c3\u0178AS")])) == 1

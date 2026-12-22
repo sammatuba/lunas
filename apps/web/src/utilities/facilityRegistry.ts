@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { HospitalFacility } from '@lunas/contracts'
 import { z } from 'zod'
@@ -70,39 +70,17 @@ export interface RegistryProvenance {
   sources: RegistrySource[]
 }
 
-async function resolveArtifactsDir(explicitDir?: string): Promise<string | null> {
-  if (explicitDir !== undefined && explicitDir.length > 0) {
-    return explicitDir
-  }
-  // Same env contract as the /api/map-artifacts route (the Cloud Run image
-  // sets /app/deployed-artifacts); falls through to the repo walk and then
-  // the bundled snapshot.
-  const envDir = process.env.MAP_ARTIFACTS_DIR
-  if (envDir !== undefined && envDir.length > 0) {
-    return envDir
-  }
-  let directory = process.cwd()
-  for (;;) {
-    const candidate = path.join(directory, '.local', 'artifacts-lunas')
-    try {
-      if ((await stat(candidate)).isDirectory()) {
-        return candidate
-      }
-    } catch {
-      // Keep walking up toward the repository root.
-    }
-    const parent = path.dirname(directory)
-    if (parent === directory) {
-      return null
-    }
-    directory = parent
-  }
+/**
+ * The committed artifacts, like registrySummary and postbuild, so pages and
+ * search never come from different data builds.
+ */
+function resolveArtifactsDir(explicitDir?: string): string {
+  return (
+    explicitDir || process.env.MAP_ARTIFACTS_DIR || path.join(process.cwd(), 'deployed-artifacts')
+  )
 }
 
-async function readArtifact(artifactsDir: string | null, name: string): Promise<unknown> {
-  if (artifactsDir === null) {
-    return null
-  }
+async function readArtifact(artifactsDir: string, name: string): Promise<unknown> {
   try {
     return JSON.parse(await readFile(path.join(artifactsDir, name), 'utf8')) as unknown
   } catch {
@@ -126,7 +104,7 @@ function loadBundledManifestTimestamps(): { builtAt: string | null; retrievedAt:
 }
 
 async function loadManifestTimestamps(
-  artifactsDir: string | null,
+  artifactsDir: string,
 ): Promise<{ builtAt: string | null; retrievedAt: string | null }> {
   const parsed = ManifestSchema.safeParse(await readArtifact(artifactsDir, 'manifest.json'))
   if (!parsed.success) {
@@ -155,9 +133,8 @@ const registryCache = new Map<string, FacilityRegistry>()
 export async function loadFacilityRegistry(
   options: { artifactsDir?: string } = {},
 ): Promise<FacilityRegistry> {
-  const artifactsDir = await resolveArtifactsDir(options.artifactsDir)
-  const cacheKey = artifactsDir ?? 'bundled'
-  const cached = registryCache.get(cacheKey)
+  const artifactsDir = resolveArtifactsDir(options.artifactsDir)
+  const cached = registryCache.get(artifactsDir)
   if (cached) {
     return cached
   }
@@ -187,7 +164,7 @@ export async function loadFacilityRegistry(
     facilities,
     retrievedAt: manifest.retrievedAt,
   }
-  registryCache.set(cacheKey, registry)
+  registryCache.set(artifactsDir, registry)
   return registry
 }
 
@@ -200,7 +177,7 @@ export async function loadFacilityRegistry(
 export async function loadRegistryProvenance(
   options: { artifactsDir?: string } = {},
 ): Promise<RegistryProvenance> {
-  const artifactsDir = await resolveArtifactsDir(options.artifactsDir)
+  const artifactsDir = resolveArtifactsDir(options.artifactsDir)
   const parsed = ManifestSchema.safeParse(
     (await readArtifact(artifactsDir, 'manifest.json')) ?? manifestBundled,
   )

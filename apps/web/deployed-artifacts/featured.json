@@ -1,5 +1,5 @@
 {
- "builtAt": "2026-12-22T12:12:40Z",
+ "builtAt": "2026-12-22T16:18:42Z",
  "note": "Deterministically scored pool of well-documented registry facilities (coordinates + phone/capability/accreditation) with a per-region cap. The landing page rotates a daily selection from this pool; photos, when a Google Places key is configured, come from Google's API at run time and are never stored here.",
  "facilities": [
   {
@@ -16,6 +16,22 @@
    "phone": "+63 464313185",
    "latitude": 14.4835072,
    "longitude": 120.8945849,
+   "score": 8
+  },
+  {
+   "facilityId": "DOH000000000005026",
+   "name": "A. ZARATE GENERAL HOSPITAL",
+   "facilityType": "Hospital",
+   "categories": "hospital|gamot",
+   "cityMunicipality": "CITY OF LAS PIÑAS",
+   "province": "NCR, FOURTH DISTRICT (Not a Province)",
+   "region": "NATIONAL CAPITAL REGION (NCR)",
+   "ownership": "Private",
+   "serviceCapability": "Level 1",
+   "bedCapacity": 17,
+   "phone": "+63 028746903",
+   "latitude": 14.468528,
+   "longitude": 120.980429,
    "score": 8
   },
   {
@@ -214,7 +230,7 @@
    "facilityId": "DOH000000000007511",
    "name": "ADVENTIST MEDICAL CENTER - ILIGAN CITY, INC.",
    "facilityType": "Hospital",
-   "categories": "hospital|hiv-treatment",
+   "categories": "hospital|hiv-treatment|gamot|yakap",
    "cityMunicipality": "ILIGAN CITY",
    "province": "LANAO DEL NORTE",
    "region": "REGION X (NORTHERN MINDANAO)",
@@ -387,6 +403,22 @@
    "score": 8
   },
   {
+   "facilityId": "DOH000000000004395",
+   "name": "ALABANG MEDICAL CLINIC - LAS PIÑAS BRANCH",
+   "facilityType": "Hospital",
+   "categories": "hospital",
+   "cityMunicipality": "CITY OF LAS PIÑAS",
+   "province": "NCR, FOURTH DISTRICT (Not a Province)",
+   "region": "NATIONAL CAPITAL REGION (NCR)",
+   "ownership": "Private",
+   "serviceCapability": "Level 1",
+   "bedCapacity": 18,
+   "phone": "+63 028742506",
+   "latitude": 14.4309293,
+   "longitude": 121.014761,
+   "score": 8
+  },
+  {
    "facilityId": "DOH000000000007497",
    "name": "ALABANG MEDICAL CLINIC - MUNTINLUPA BRANCH",
    "facilityType": "Hospital",
@@ -464,6 +496,22 @@
    "phone": "+63 025711285",
    "latitude": 14.5901529,
    "longitude": 121.0850198,
+   "score": 8
+  },
+  {
+   "facilityId": "DOH000000000006567",
+   "name": "ALFREDO E. MARAÑON SR. MEMORIAL DISTRICT HOSPITAL",
+   "facilityType": "Hospital",
+   "categories": "hospital|gamot|yakap",
+   "cityMunicipality": "SAGAY CITY",
+   "province": "NEGROS OCCIDENTAL",
+   "region": "REGION VI (WESTERN VISAYAS)",
+   "ownership": "Government",
+   "serviceCapability": "Level 1",
+   "bedCapacity": 25,
+   "phone": "722-4819 (034)454-0061",
+   "latitude": 10.8090401,
+   "longitude": 123.376152,
    "score": 8
   },
   {
@@ -643,22 +691,6 @@
    "score": 8
   },
   {
-   "facilityId": "DOH000000000003872",
-   "name": "AMANG RODRIGUEZ MEMORIAL MEDICAL CENTER",
-   "facilityType": "Hospital",
-   "categories": "hospital|animal-bite|tb-dots|covid-testing|cancer-screening|gamot|yakap",
-   "cityMunicipality": "CITY OF MARIKINA",
-   "province": "NCR, SECOND DISTRICT (Not a Province)",
-   "region": "NATIONAL CAPITAL REGION (NCR)",
-   "ownership": "Government",
-   "serviceCapability": "Level 3",
-   "bedCapacity": 150,
-   "phone": "+63 029420245",
-   "latitude": 14.6357903,
-   "longitude": 121.0984453,
-   "score": 8
-  },
-  {
    "facilityId": "DOH000000000005990",
    "name": "ANAHAWAN DISTRICT HOSPITAL",
    "facilityType": "Hospital",
@@ -819,22 +851,6 @@
    "score": 8
   },
   {
-   "facilityId": "DOH000000000004489",
-   "name": "ARMY GENERAL HOSPITAL",
-   "facilityType": "Hospital",
-   "categories": "hospital|yakap",
-   "cityMunicipality": "TAGUIG CITY",
-   "province": "NCR, FOURTH DISTRICT (Not a Province)",
-   "region": "NATIONAL CAPITAL REGION (NCR)",
-   "ownership": "Government",
-   "serviceCapability": "Level 1",
-   "bedCapacity": 200,
-   "phone": "+63 0288459555",
-   "latitude": 14.531004,
-   "longitude": 121.047952,
-   "score": 8
-  },
-  {
    "facilityId": "DOH000000000003092",
    "name": "ASCCOM MEDICAL CENTER",
    "facilityType": "Hospital",
@@ -864,6 +880,22 @@
    "phone": "+63 884960547",
    "latitude": 7.922691,
    "longitude": 123.771004,
+   "score": 8
+  },
+  {
+   "facilityId": "DOH000000000000409",
+   "name": "ASIA MEDIC FAMILY HOSPITAL AND MEDICAL CENTER",
+   "facilityType": "Hospital",
+   "categories": "hospital|cancer-screening|ambulance|yakap",
+   "cityMunicipality": "CITY OF DASMARIÑAS",
+   "province": "CAVITE",
+   "region": "REGION IV-A (CALABAR ZON)",
+   "ownership": "Private",
+   "serviceCapability": "Level 1",
+   "bedCapacity": 77,
+   "phone": "+63 464161110",
+   "latitude": 14.2986995,
+   "longitude": 120.9580658,
    "score": 8
   },
   {
@@ -1158,7 +1190,7 @@
    "facilityId": "DOH000000000003132",
    "name": "BATAAN PENINSULA MEDICAL CENTER",
    "facilityType": "Hospital",
-   "categories": "hospital|cancer-screening",
+   "categories": "hospital|cancer-screening|gamot",
    "cityMunicipality": "DINALUPIHAN",
    "province": "BATAAN",
    "region": "REGION III (CENTRAL LUZON)",
@@ -1302,7 +1334,7 @@
    "facilityId": "DOH000000000005004",
    "name": "BETHANY HOSPITAL, INC.",
    "facilityType": "Hospital",
-   "categories": "hospital|cancer-screening|yakap",
+   "categories": "hospital|cancer-screening|gamot|yakap",
    "cityMunicipality": "CITY OF SAN FERNANDO (Capital)",
    "province": "LA UNION",
    "region": "REGION I (ILOCOS REGION)",
@@ -1888,38 +1920,6 @@
    "phone": "+63 868262459",
    "latitude": 9.784281,
    "longitude": 125.489826,
-   "score": 8
-  },
-  {
-   "facilityId": "DOH000000000003800",
-   "name": "CARIGARA DISTRICT HOSPITAL",
-   "facilityType": "Hospital",
-   "categories": "hospital|tb-dots",
-   "cityMunicipality": "CARIGARA",
-   "province": "LEYTE",
-   "region": "REGION VIII (EASTERN VISAYAS)",
-   "ownership": "Government",
-   "serviceCapability": "Level 1",
-   "bedCapacity": 25,
-   "phone": "+63 533312435",
-   "latitude": 11.302424,
-   "longitude": 124.703979,
-   "score": 8
-  },
-  {
-   "facilityId": "DOH000000000032058",
-   "name": "CARMONA HOSPITAL AND MEDICAL CENTER, INC.",
-   "facilityType": "Hospital",
-   "categories": "hospital|cancer-screening",
-   "cityMunicipality": "CARMONA",
-   "province": "CAVITE",
-   "region": "REGION IV-A (CALABAR ZON)",
-   "ownership": "Private",
-   "serviceCapability": "Level 2",
-   "bedCapacity": 71,
-   "phone": "+63 464300295",
-   "latitude": 14.314849,
-   "longitude": 121.052179,
    "score": 8
   }
  ]

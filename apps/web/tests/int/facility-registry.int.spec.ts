@@ -6,7 +6,7 @@ import path from 'node:path'
 import { HospitalFacilitySchema } from '@lunas/contracts'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { categoryGroup, categorySlugsOf } from '@/utilities/categories'
-import { filterConditions } from '@/utilities/facilitiesQuery'
+import { decodeIndex, filterFacilities } from '@/utilities/facilitiesQuery'
 import { loadFacilityProfiles } from '@/utilities/facilityProfiles'
 import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
 import {
@@ -157,6 +157,7 @@ describe('deployed client artifacts (summary + featured + receipt)', () => {
   ) as unknown[]
   const summary = JSON.parse(readFileSync(path.join(artifactsDir, 'summary.json'), 'utf8')) as {
     builtAt: string
+    indexVersion: string
     totals: { facilities: number; withCoordinates: number; categories: number; regions: number }
     groups: Array<{
       slug: string
@@ -275,11 +276,12 @@ describe('deployed client artifacts (summary + featured + receipt)', () => {
     const dropdown = new Map(
       canonicalRegionCounts(summary.regions).map((entry) => [entry.region.slug, entry.count]),
     )
+    const index = decodeIndex(
+      JSON.parse(readFileSync(path.join(artifactsDir, 'facilities-index.json'), 'utf8')),
+    )
     for (const region of CANONICAL_REGIONS) {
       const hubCount = facilitiesInRegion(parsed, region).length
-      const [condition] = filterConditions({ region: region.slug })
-      const literals = new Set([...condition.matchAll(/'([^']*)'/g)].map((match) => match[1]))
-      const filterCount = parsed.filter((facility) => literals.has(facility.region)).length
+      const filterCount = filterFacilities(index, { region: region.slug }).length
       expect(hubCount).toBeGreaterThan(0)
       expect({ slug: region.slug, filterCount, dropdown: dropdown.get(region.slug) }).toEqual({
         slug: region.slug,
@@ -349,7 +351,12 @@ describe('deployed client artifacts (summary + featured + receipt)', () => {
 
   it('the receipt matches the actual artifact bytes (provenance intact)', () => {
     expect(receipt.inputs['facilities.json']?.sha256).toBe(sha256Of('facilities.json'))
-    for (const output of ['facilities.parquet', 'summary.json', 'featured.json'] as const) {
+    for (const output of [
+      'facilities.parquet',
+      'facilities-index.json',
+      'summary.json',
+      'featured.json',
+    ] as const) {
       const entry = receipt.outputs[output]
       expect(entry?.sha256).toBeDefined()
       expect(sha256Of(output)).toBe(entry?.sha256)
@@ -357,9 +364,12 @@ describe('deployed client artifacts (summary + featured + receipt)', () => {
     expect(summary.builtAt).toBe(receipt.inputs['manifest.json']?.builtAt)
   })
 
-  it('the parquet data plane exists at meaningful size', () => {
-    // The browser fetches this file whole (registerFileBuffer); a truncated
-    // or mis-staged copy would fail engine boot in production.
+  it('pages request the index by its content', () => {
+    expect(sha256Of('facilities-index.json').startsWith(summary.indexVersion)).toBe(true)
+    expect(summary.indexVersion).toHaveLength(12)
+  })
+
+  it('the parquet dataset download exists at meaningful size', () => {
     const bytes = readFileSync(path.join(artifactsDir, 'facilities.parquet')).byteLength
     expect(bytes).toBeGreaterThan(1_000_000)
   })

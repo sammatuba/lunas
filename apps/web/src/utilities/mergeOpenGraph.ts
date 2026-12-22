@@ -4,7 +4,7 @@ import { getServerSideURL } from './getURL'
 const defaultOpenGraph: Metadata['openGraph'] = {
   type: 'website',
   description:
-    'Lunas — verified Philippine health facility directory mirroring official DOH NHFR and PhilHealth records.',
+    'Lunas — Philippine health facility directory mirroring official DOH NHFR and PhilHealth records.',
   images: [
     {
       url: `${getServerSideURL()}/og.png`,

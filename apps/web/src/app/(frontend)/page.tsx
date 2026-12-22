@@ -80,9 +80,9 @@ export default async function LandingPage() {
             </h1>
             <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
               Every hospital in the Department of Health&rsquo;s official registry, plus facilities
-              accredited across {FACILITY_CATEGORIES.length} PhilHealth program categories &mdash;
-              dialysis, animal bite treatment, TB-DOTS, maternity care, and more. Search by name,
-              browse by what you need, or rank the nearest to you.
+              on PhilHealth&rsquo;s lists for {FACILITY_CATEGORIES.length} program categories
+              &mdash; dialysis, animal bite treatment, TB-DOTS, maternity care, and more. Search by
+              name, browse by what you need, or rank the nearest to you.
             </p>
 
             {hasRegistry ? (
@@ -126,9 +126,9 @@ export default async function LandingPage() {
                 <CollapsibleContent className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1">
                   <p className="px-2 pb-1 pt-2 text-sm leading-relaxed text-muted-foreground">
                     It shows you exactly what the registry records: where a facility is, how it is
-                    classified, what capability and bed capacity it is accredited for, and how to
-                    contact it. Registry values render verbatim from the official data &mdash; the
-                    site never adds claims the registry does not make.
+                    classified, its recorded service capability and bed capacity, and how to contact
+                    it. Registry values render verbatim from the official data &mdash; the site
+                    never adds claims the registry does not make.
                   </p>
                 </CollapsibleContent>
               </Collapsible>
@@ -209,7 +209,7 @@ export function generateMetadata(): Metadata {
     // landing page's own brand title.
     title: { absolute: 'Lunas' },
     description:
-      'Lunas — search and explore every hospital in the official DOH registry plus PhilHealth-accredited facilities across dialysis, animal bite treatment, TB-DOTS, maternity care, and more — on an interactive map or ranked by distance from you.',
+      'Lunas — search and explore every hospital in the official DOH registry plus PhilHealth-listed facilities across dialysis, animal bite treatment, TB-DOTS, maternity care, and more — on an interactive map or ranked by distance from you.',
     alternates: {
       canonical: '/',
     },

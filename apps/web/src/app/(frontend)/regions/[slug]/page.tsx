@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
   const count = facilitiesInRegion(registry.facilities, region).length
   return {
     title: `Health facilities in ${region.label}`,
-    description: `Directory of ${count.toLocaleString('en-PH')} recorded hospitals, animal bite centers, and PhilHealth-accredited health facilities in ${region.label}, sourced from official DOH NHFR and PhilHealth lists.`,
+    description: `Directory of ${count.toLocaleString('en-PH')} recorded hospitals, animal bite centers, and PhilHealth-listed health facilities in ${region.label}, sourced from official DOH NHFR and PhilHealth lists.`,
     alternates: {
       canonical: `/regions/${encodeURIComponent(region.slug)}`,
     },

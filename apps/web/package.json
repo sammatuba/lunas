@@ -1,7 +1,7 @@
 {
   "name": "@lunas/web",
   "version": "1.0.0",
-  "description": "Lunas — visitor-first static PWA directory of official DOH NHFR hospitals and PhilHealth-accredited facilities",
+  "description": "Lunas — visitor-first static PWA directory of official DOH NHFR hospitals and PhilHealth-listed facilities",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -22,10 +22,9 @@
     "cf:typegen": "wrangler types --env-interface CloudflareEnv --include-runtime false cf-worker/cloudflare-env.d.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p cf-worker && tsc --noEmit -p cf-basemap-uploader",
     "perf:audit": "PERF_APP_SLUG=web PERF_PORT=3003 PERF_ROUTES=\"/ /about\" bash ../../scripts/perf-audit.sh",
-    "perf:ratchet": "LHCI_REPORTS_DIR=../../.local/lhci/web PERF_BUDGETS_PATH=performance-budgets.json PERF_RATCHET_SKIP_TYPES=document tsx ../../scripts/performance/ratchet.ts"
+    "perf:ratchet": "LHCI_REPORTS_DIR=$(ls -d ../../.local/lhci/web/runs/* | tail -1) PERF_BUDGETS_PATH=performance-budgets.json PERF_RATCHET_SKIP_TYPES=document tsx ../../scripts/performance/ratchet.ts"
   },
   "dependencies": {
-    "@duckdb/duckdb-wasm": "1.32.0",
     "@lunas/contracts": "workspace:*",
     "@lunas/maps": "workspace:*",
     "@protomaps/basemaps": "5.7.2",
@@ -35,7 +34,6 @@
     "@radix-ui/react-label": "^2.0.2",
     "@radix-ui/react-select": "^2.0.0",
     "@radix-ui/react-slot": "^1.0.2",
-    "apache-arrow": "21.2.0",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "cross-env": "^7.0.3",

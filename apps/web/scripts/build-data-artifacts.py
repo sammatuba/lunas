@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Build the client-side query artifacts from the committed registry.
 
-Amendment 4 (2026-11-10): the site is a static PWA; the browser queries
-Apache Parquet directly with DuckDB-WASM and consumes results as Arrow
-tables. This script derives those artifacts from the receipted registry
+The site is a static PWA that searches the registry inside the browser. This
+script derives what it needs from the receipted registry
 (deployed-artifacts/facilities.json — the same file the data lane verifies):
 
+  facilities-index.json
+                      every facility, column by column, with the fields the
+                      browser searches and shows
   facilities.parquet  one row per facility, all published fields plus a
-                      precomputed lowercase searchText column; zstd-compressed,
-                      read over HTTP range requests by DuckDB-WASM
+                      precomputed lowercase searchText column; the public
+                      dataset download
   summary.json        totals, per-group/per-category counts, per-region counts
                       (powers the landing stats and category browser without
-                      booting WASM)
+                      loading the index)
   featured.json       the featured-facility pool: well-documented facilities
                       (coordinates, phone, capability, accreditation) with a
                       geographic spread cap, deterministically scored; the
@@ -60,6 +62,39 @@ CATEGORIES_RESOLVED_SQL = f"""
 
 FEATURED_POOL_SIZE = 120
 FEATURED_MAX_PER_REGION = 12
+
+# What the browser searches and shows (src/utilities/facilitiesQuery.ts).
+INDEX_COLUMNS = {
+    "facilityId": "facilityId",
+    "name": "name",
+    "facilityType": "facilityType",
+    "ownership": "ownership",
+    "region": "region",
+    "province": "province",
+    "cityMunicipality": "cityMunicipality",
+    "barangay": "barangay",
+    "address": "address",
+    "latitude": "latitude",
+    "longitude": "longitude",
+    "phone": "phone",
+    "serviceCapability": "serviceCapability",
+    "bedCapacity": "bedCapacity",
+    "categoriesResolved": CATEGORIES_RESOLVED_SQL,
+    "secondaryCityMunicipality": "secondaryRecord.cityMunicipality",
+    "secondaryProvince": "secondaryRecord.province",
+    "secondaryAddress": "secondaryRecord.address",
+}
+# Few distinct values: stored once each, with one position per row (-1 = none).
+INDEX_DICTIONARY_COLUMNS = {
+    "facilityType",
+    "ownership",
+    "region",
+    "province",
+    "cityMunicipality",
+    "serviceCapability",
+    "categoriesResolved",
+    "secondaryProvince",
+}
 
 PARQUET_COLUMNS = [
     "facilityId",
@@ -257,6 +292,36 @@ def main() -> int:
     # (see the end of main): a mid-run crash must never leave a new artifact
     # paired with a stale sibling or receipt.
 
+    # ---- facilities-index.json ---------------------------------------------
+    # Rows are stored in the default result order, so the browser never sorts
+    # names itself.
+    index_rows = con.execute(
+        f"""
+        SELECT {", ".join(INDEX_COLUMNS.values())}
+        FROM {registry_sql} ORDER BY name, facilityId
+        """
+    ).fetchall()
+    index_columns = {}
+    for name, values in zip(INDEX_COLUMNS, zip(*index_rows)):
+        if name in INDEX_DICTIONARY_COLUMNS:
+            distinct = sorted({value for value in values if value is not None})
+            position = {value: at for at, value in enumerate(distinct)}
+            index_columns[name] = {
+                "values": distinct,
+                "rows": [position.get(value, -1) for value in values],
+            }
+        else:
+            index_columns[name] = values
+    index_tmp = ARTIFACTS_DIR / "facilities-index.json.tmp"
+    index_tmp.write_text(
+        json.dumps(
+            {"count": len(index_rows), "columns": index_columns},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        + "\n"
+    )
+
     # ---- summary.json ------------------------------------------------------
     totals = con.execute(
         f"""
@@ -327,6 +392,9 @@ def main() -> int:
 
     summary = {
         "builtAt": built_at,
+        # Pages request the index by this version, so no cache can pair a new
+        # page with the previous release's data.
+        "indexVersion": sha256_of(index_tmp)[:12],
         "totals": {
             "facilities": facility_count,
             "withCoordinates": with_coordinates,
@@ -426,6 +494,7 @@ def main() -> int:
     # ---- artifacts-receipt.json ---------------------------------------------
     outputs = {
         "facilities.parquet": parquet_tmp,
+        "facilities-index.json": index_tmp,
         "summary.json": summary_tmp,
         "featured.json": featured_tmp,
     }
@@ -462,9 +531,9 @@ def main() -> int:
     receipt_tmp = ARTIFACTS_DIR / "artifacts-receipt.json.tmp"
     receipt_tmp.write_text(json.dumps(receipt, ensure_ascii=False, indent=1) + "\n")
 
-    # All four artifacts are complete on disk — promote them together so a
+    # All artifacts are complete on disk — promote them together so a
     # reader never sees a new artifact beside a stale sibling or receipt.
-    for tmp in (parquet_tmp, summary_tmp, featured_tmp, receipt_tmp):
+    for tmp in (parquet_tmp, index_tmp, summary_tmp, featured_tmp, receipt_tmp):
         tmp.replace(ARTIFACTS_DIR / tmp.name.removesuffix(".tmp"))
 
     parquet_bytes = parquet_path.stat().st_size

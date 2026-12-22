@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract the PhilHealth accredited-facility lists (CY 2026) into one CSV.
+"""Extract the PhilHealth accredited-facility lists into one CSV.
 
 Source: https://www.philhealth.gov.ph/partners/providers/facilities/accredited/
 Every list PDF linked from that index page is parsed (ruled-table extraction),
@@ -19,17 +19,17 @@ Identity policy (documented for the receipt):
 - Core fields of a merged record come from the highest-priority list that
   records them (priority: the facility-class lists first, program lists last).
   Every parsed row (before merging) is preserved in rows.csv for review.
-- The Birthing Homes list (MCP_073126.pdf) is linked by the index page but
-  returns the site's 404 page (tried the September-dated name too); it is
-  recorded as unavailable at source, not skipped.
+- The index page stopped linking a Birthing Homes list in 2026 (its last
+  address returned a 404), so that list is recorded as unavailable at source.
 
 Usage:
     uv run --with pdfplumber python extract_lists.py \
         --pdfs-dir <dir with the 26 PDFs> --out-dir <new raw capture dir> \
         [--prior-receipt <receipt.json>] [--scan]
 
---prior-receipt re-derives an existing capture: every PDF must match the hash
-in that receipt, and its retrievedAt is kept (nothing was fetched again).
+--prior-receipt names what the PDFs were captured as (capture.json, or an
+earlier receipt.json): every PDF must match its hash there, and its
+retrievedAt is kept.
 Each list numbers its rows, so a run whose parsed rows are not exactly 1..N
 fails before anything is written.
 
@@ -66,37 +66,64 @@ def norm_text(value: str) -> str:
     return re.sub(r"\s+", " ", cleaned).strip()
 
 
-# (slug, file, display class). List order = priority: the most facility-class
+# (slug, file name without its date, display class). List order = priority: the most facility-class
 # lists first, program/package lists last. The first list a facility appears
 # in (by this order) provides its facilityType label.
 LISTS = [
-    ("hospital", "HOSP_093026.pdf", "Hospital"),
-    ("dialysis", "FDC_093026.pdf", "Freestanding Dialysis Clinic"),
-    ("animal-bite", "ABPP_093026.pdf", "Animal Bite Package Provider"),
-    ("maternity", "MCC_093026.pdf", "Maternity Care Clinic"),
-    ("ambulatory-surgery", "ASC_093026.pdf", "Ambulatory Surgical Clinic"),
-    ("cancer-treatment", "CTF_093026.pdf", "Cancer Treatment Facility"),
-    ("hiv-treatment", "OHAT_093026.pdf", "HIV Treatment Hub"),
-    ("drug-rehab", "DATRC_093026.pdf", "Drug Abuse Treatment and Rehabilitation Center"),
-    ("tb-dots", "DOTS_093026.pdf", "TB-DOTS Center"),
-    ("covid-testing", "COVIDLAB_093026.pdf", "COVID-19 Testing Laboratory"),
-    ("dental", "DENTAL_093026.pdf", "Oral Health Benefit Package Provider"),
-    ("optometry", "OPTO_093026.pdf", "Optometry Benefit Package Provider"),
-    ("pelvic-ultrasound", "EMCB-PUTZ_093026.pdf", "Pelvic Ultrasound Provider"),
-    ("antenatal", "EMCB-ANTE_093026.pdf", "Antenatal Ultrasound Provider"),
-    ("transvaginal-ultrasound", "EMCB-TVU_093026.pdf", "Transvaginal Ultrasound Provider"),
-    ("postpartum", "EMCB-PPARTUM_093026.pdf", "Postpartum Ultrasound Provider"),
-    ("clinical-laboratory", "EMCB-LAB_093026.pdf", "Clinical Laboratory"),
-    ("cancer-screening", "CancerScreening.pdf", "Cancer Screening Test Provider"),
-    ("family-planning", "FP_093026.pdf", "Family Planning Provider"),
-    ("malaria", "OMP_093026.pdf", "Outpatient Malaria Package Provider"),
-    ("malnutrition", "SAM_093026.pdf", "Severe Acute Malnutrition Package Provider"),
-    ("community-isolation", "CIU_093026.pdf", "Community Isolation Unit"),
-    ("covid-home-care", "CHIBP_093026.pdf", "COVID-19 Home Isolation Benefit Package Provider"),
-    ("ambulance", "AMBU_093026.pdf", "Ambulance Service Provider"),
-    ("gamot", "GAMOT.pdf", "GAMOT Package Provider"),
-    ("yakap", "YAKAP.pdf", "YAKAP Clinic"),
+    ("hospital", "HOSP", "Hospital"),
+    ("dialysis", "FDC", "Freestanding Dialysis Clinic"),
+    ("animal-bite", "ABPP", "Animal Bite Package Provider"),
+    ("maternity", "MCC", "Maternity Care Clinic"),
+    ("ambulatory-surgery", "ASC", "Ambulatory Surgical Clinic"),
+    ("cancer-treatment", "CTF", "Cancer Treatment Facility"),
+    ("hiv-treatment", "OHAT", "HIV Treatment Hub"),
+    ("drug-rehab", "DATRC", "Drug Abuse Treatment and Rehabilitation Center"),
+    ("tb-dots", "DOTS", "TB-DOTS Center"),
+    ("covid-testing", "COVIDLAB", "COVID-19 Testing Laboratory"),
+    ("dental", "DENTAL", "Oral Health Benefit Package Provider"),
+    ("optometry", "OPTO", "Optometry Benefit Package Provider"),
+    ("pelvic-ultrasound", "EMCB-PUTZ", "Pelvic Ultrasound Provider"),
+    ("antenatal", "EMCB-ANTE", "Antenatal Ultrasound Provider"),
+    ("transvaginal-ultrasound", "EMCB-TVU", "Transvaginal Ultrasound Provider"),
+    ("postpartum", "EMCB-PPARTUM", "Postpartum Ultrasound Provider"),
+    ("clinical-laboratory", "EMCB-LAB", "Clinical Laboratory"),
+    ("cancer-screening", "CancerScreening", "Cancer Screening Test Provider"),
+    ("family-planning", "FP", "Family Planning Provider"),
+    ("malaria", "OMP", "Outpatient Malaria Package Provider"),
+    ("malnutrition", "SAM", "Severe Acute Malnutrition Package Provider"),
+    ("community-isolation", "CIU", "Community Isolation Unit"),
+    ("covid-home-care", "CHIBP", "COVID-19 Home Isolation Benefit Package Provider"),
+    ("ambulance", "AMBU", "Ambulance Service Provider"),
+    ("gamot", "GAMOT", "GAMOT Package Provider"),
+    ("yakap", "YAKAP", "YAKAP Clinic"),
 ]
+
+
+def list_stem(filename: str) -> str:
+    """HOSP_093026.pdf -> HOSP: PhilHealth dates most of its file names."""
+    return re.sub(r"(_\d{6})?\.pdf$", "", filename, flags=re.IGNORECASE)
+
+
+# The December 2026 YAKAP and GAMOT lists print UTF-8 bytes as Windows-1252
+# ("LAS PI\u00c3\u2018AS"). Exactly these forms occur, and decoding them back is lossless.
+DOUBLE_ENCODED = re.compile("\u00c3[\u2018\u00b1]|\u00e2\u20ac\u2122")
+
+
+
+def decode_back(text: str) -> str:
+    return DOUBLE_ENCODED.sub(lambda m: m.group().encode("cp1252").decode(), text)
+
+
+def broken_characters(rows: list[ParsedRow]) -> list[str]:
+    """Rows still holding a sign of broken encoding decode_back does not know."""
+    return [
+        f"{row.list_file}#{row.row_number}: broken characters in {value!r}"
+        for row in rows
+        for value in vars(row).values()
+        if isinstance(value, str) and re.search("[\u00c3\u00e2\ufffd]", value)
+    ]
+
+
 LIST_PRIORITY = {slug: i for i, (slug, _, _) in enumerate(LISTS)}
 
 # PhilHealth region header -> the correctly spelled NHFR region name. NHFR's
@@ -229,11 +256,12 @@ def join_email_cell(raw: str) -> str:
             buffer = candidate
     if buffer:
         addresses.append(re.sub(r"\s+", "", buffer))
-    return "; ".join(addresses)
+    return decode_back("; ".join(addresses))
 
 
 def join_text_cell(raw: str) -> str:
-    return re.sub(r"\s+", " ", (raw or "").replace("\n", " ")).strip()
+    text = re.sub(r"\s+", " ", (raw or "").replace("\n", " ")).strip()
+    return decode_back(text)
 
 
 @dataclass
@@ -714,7 +742,7 @@ def write_receipt(
     for entry in sorted(f["sha256"] for f in files):
         combined.update(bytes.fromhex(entry))
     receipt = {
-        "sourceId": "philhealth-accredited-2026-11",
+        "sourceId": "philhealth-accredited",
         "sourceUrl": INDEX_URL,
         "retrievedAt": retrieved_at
         or datetime.now(timezone.utc)
@@ -752,13 +780,15 @@ def main() -> int:
     missing: list[str] = []
     captured: list[Path] = []
     slugs: list[str] = []
-    for slug, filename, _ in LISTS:
-        path = args.pdfs_dir / filename
-        if not path.is_file():
-            missing.append(f"{filename} ({slug}) — not captured")
-            print(f"MISSING  {filename}", file=sys.stderr)
+    for slug, stem, _ in LISTS:
+        found = [p for p in args.pdfs_dir.glob("*.pdf") if list_stem(p.name) == stem]
+        if len(found) > 1:
+            raise SystemExit(f"more than one {stem} list in {args.pdfs_dir}")
+        if not found:
+            missing.append(f"{stem} ({slug}) — not captured")
+            print(f"MISSING  {stem}", file=sys.stderr)
             continue
-        captured.append(path)
+        captured.extend(found)
         slugs.append(slug)
     with ProcessPoolExecutor(max_workers=6) as pool:
         parsed = list(pool.map(parse_pdf, captured, slugs))
@@ -810,6 +840,7 @@ def main() -> int:
             [row for row in all_rows if row.list_slug == diag["slug"]], diag
         )
     ]
+    problems += broken_characters(all_rows)
     if problems:
         print("INCOMPLETE — nothing written:", *problems, sep="\n  ", file=sys.stderr)
         return 1
@@ -854,7 +885,7 @@ def main() -> int:
             writer.writerow({name: getattr(row, name) for name in row_fields})
 
     notes = (
-        "CY 2026 accredited-facility lists, one PDF per accreditation package, "
+        "Accredited-facility lists, one PDF per accreditation package, "
         "linked from the index page. Captured files are the 26 PDFs plus "
         "all.csv, derived by apps/web/scripts/philhealth/extract_lists.py. "
         "sourceUpdatedAt is the update date each PDF states. The lists record "
@@ -865,9 +896,8 @@ def main() -> int:
         "address (id suffix = sha1 of it); rows it repeats there with different "
         "facts stay separate. Core fields come from the highest-priority list "
         "recording them (facility-class lists first); SEC G/P means "
-        "Government/Private. The Birthing Homes list (MCP_073126.pdf) returns "
-        "a 404 under both its July and September names and is recorded as "
-        "unavailable at source."
+        "Government/Private. PhilHealth no longer links its Birthing Homes list "
+        "(last seen as MCP_073126.pdf, a 404), so it is not included."
     )
     write_receipt(args.out_dir, captured, notes, missing, retrieved_at)
     print(f"wrote {args.out_dir / 'all.csv'}", file=sys.stderr)
