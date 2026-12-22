@@ -16,6 +16,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -125,6 +126,12 @@ for (const file of walk(outDir)) {
     rmSync(file)
     stripped += 1
   }
+}
+// Each payload sat in its own folder. Drop the emptied ones, or wrangler checks
+// about 15,000 of them on every deploy.
+for (const entry of readdirSync(outDir, { recursive: true, withFileTypes: true }).reverse()) {
+  const full = path.join(entry.parentPath, entry.name)
+  if (entry.isDirectory() && readdirSync(full).length === 0) rmdirSync(full)
 }
 
 // --- 2. stage data artifacts ----------------------------------------------

@@ -3,10 +3,9 @@
 //   2. Upload the basemap archive to R2 (production serves it through the
 //      worker's /basemap/* range proxy — never as a static asset).
 //   3. Deploy the export in out/ as Workers Static Assets + the worker.
-// If R2 is not yet enabled on the account (Dashboard action, API code
-// 10042), steps 1-2 are skipped and the site deploys WITHOUT the basemap
-// binding via a temporary config — the worker answers /basemap/* with 503
-// until the next full run of this script binds the bucket.
+// The live map needs that bucket, so any failure in steps 1-2 stops the deploy.
+// Only HFF_SKIP_R2=1 deploys WITHOUT the basemap binding, via a temporary
+// config; the worker then answers /basemap/* with 503 until the next full run.
 // Step 2 note (L-032): the edge caps API request bodies at ~304 MiB and
 // wrangler r2 object put caps at 300 MiB client-side, so archives beyond
 // that travel as R2 S3 multipart with SigV4 credentials from the gitignored
@@ -39,6 +38,10 @@ const R2_OBJECT_KEY = 'basemap.pmtiles'
 // Must match wrangler's MAX_UPLOAD_SIZE_BYTES (300 * 1024 * 1024): above it
 // the wrangler put path refuses, below it the fast path is preferable.
 const WRANGLER_PUT_MAX_BYTES = 300 * 1024 * 1024
+// Far above what each needs, so a stuck command ends with a message instead of
+// waiting forever. A full upload took 8 to 40 minutes, depending on the machine.
+const QUICK_TIMEOUT_MS = 5 * 60 * 1000
+const UPLOAD_TIMEOUT_MS = 3 * 60 * 60 * 1000
 const R2_CREDENTIALS_HINT =
   `R2 multipart upload needs S3 credentials in ${path.relative(process.cwd(), path.join(appDir, '.env.r2'))} (gitignored): ` +
   'create an R2 API token (Dashboard → R2 → Manage R2 API Tokens → Create API ' +
@@ -100,13 +103,24 @@ const fileCount = (() => {
 console.log(`cf-deploy: deploying ${fileCount} static files from out/`)
 
 let lastOutput = ''
-function wrangler(args, { allowFailure = false, capture = false } = {}) {
+function wrangler(
+  args,
+  { allowFailure = false, capture = false, timeout = UPLOAD_TIMEOUT_MS } = {},
+) {
   lastOutput = ''
   const result = spawnSync('pnpm', ['exec', 'wrangler', ...args], {
     cwd: appDir,
     stdio: capture ? ['inherit', 'pipe', 'pipe'] : 'inherit',
     shell: process.platform === 'win32',
+    timeout,
+    killSignal: 'SIGKILL',
   })
+  if (result.error?.code === 'ETIMEDOUT') {
+    // Only pnpm is stopped here: the wrangler it started can outlive it.
+    fail(
+      `wrangler ${args.join(' ')} did not finish in ${timeout / 60_000} minutes and may still be running; stop it before trying again`,
+    )
+  }
   if (capture) {
     lastOutput = `${result.stdout ?? ''}${result.stderr ?? ''}`
   }
@@ -117,8 +131,8 @@ function wrangler(args, { allowFailure = false, capture = false } = {}) {
 }
 
 // 1. Bucket (create fails harmlessly when it already exists — API code 10004
-//    "already exists, and you own it" means READY, not unavailable; fails
-//    with code 10042 while R2 is not enabled on the account). HFF_SKIP_R2=1
+//    "already exists, and you own it" means READY, not unavailable; code 10042
+//    means R2 is not enabled on the account). HFF_SKIP_R2=1
 //    deploys without the basemap binding deliberately (e.g. while the
 //    owner-side .env.r2 S3 credentials are incomplete): /basemap/* answers
 //    503, matching the pre-R2 production state.
@@ -131,8 +145,12 @@ if (SKIP_R2) {
   const bucketStatus = wrangler(['r2', 'bucket', 'create', R2_BUCKET], {
     allowFailure: true,
     capture: true,
+    timeout: QUICK_TIMEOUT_MS,
   })
   bucketReady = bucketStatus === 0 || lastOutput.includes('10004')
+  if (!bucketReady) {
+    fail(`cannot confirm R2 bucket ${R2_BUCKET}, which the live map needs:\n${lastOutput}`)
+  }
 }
 
 // --- R2 S3 multipart (SigV4, UNSIGNED-PAYLOAD) for >300 MiB archives -------
@@ -193,8 +211,7 @@ async function sha256File(filePath) {
 //    Upload order: wrangler put for ≤300 MiB, R2 S3 multipart when S3
 //    credentials exist, and otherwise the ephemeral uploader worker driven
 //    by wrangler's OAuth token (cf-basemap-upload.mjs).
-let r2Ready = bucketReady
-if (r2Ready) {
+if (bucketReady) {
   const bytes = statSync(basemapPath).size
   const token = readWranglerOAuthToken()
   const accountId = token ? await getAccountId(token) : null
@@ -207,21 +224,17 @@ if (r2Ready) {
     console.log('cf-deploy: basemap archive already stored with matching content — skipping upload')
   } else if (bytes <= WRANGLER_PUT_MAX_BYTES) {
     console.log(`cf-deploy: uploading basemap archive (${(bytes / 1_048_576).toFixed(1)} MB)`)
-    r2Ready =
-      wrangler(
-        [
-          'r2',
-          'object',
-          'put',
-          `${R2_BUCKET}/${R2_OBJECT_KEY}`,
-          '--file',
-          basemapPath,
-          '--content-type',
-          'application/octet-stream',
-          '--remote',
-        ],
-        { allowFailure: true },
-      ) === 0
+    wrangler([
+      'r2',
+      'object',
+      'put',
+      `${R2_BUCKET}/${R2_OBJECT_KEY}`,
+      '--file',
+      basemapPath,
+      '--content-type',
+      'application/octet-stream',
+      '--remote',
+    ])
   } else if (loadR2Credentials()) {
     console.log(
       `cf-deploy: basemap archive (${(bytes / 1_048_576).toFixed(1)} MB) exceeds wrangler's 300 MiB put cap — R2 S3 multipart upload`,
@@ -263,15 +276,13 @@ if (r2Ready) {
   }
 } else {
   console.log(
-    SKIP_R2
-      ? 'cf-deploy: basemap lane skipped (HFF_SKIP_R2=1) — deploying without the basemap binding; /basemap/* answers 503'
-      : 'cf-deploy: R2 unavailable (enable it in the Cloudflare Dashboard, then re-run) — deploying without the basemap binding; /basemap/* answers 503',
+    'cf-deploy: basemap lane skipped (HFF_SKIP_R2=1) — deploying without the basemap binding; /basemap/* answers 503',
   )
 }
 
 // 3. Assets + worker. Without R2, deploy via a temporary binding-less config.
 try {
-  if (r2Ready) {
+  if (bucketReady) {
     console.log('cf-deploy: deploying static assets + worker (with R2 basemap binding)')
     wrangler(['deploy'])
   } else {

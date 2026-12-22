@@ -215,3 +215,11 @@ Entry format (one `##` block per learning):
 - Resolution: `extract_lists.py` decodes exactly the known forms back and stops on any other broken character; `capture_lists.py` compares content, not file names.
 - Guardrail: check — apps/web/scripts/philhealth/test_extract_lists.py
 - Status: automated
+
+## L-036: A deploy must not wait forever, or go out without the map
+- Date: 2026-12-23
+- Symptom: `web:deploy` stood still for 25 minutes after a good build; had the stuck command been killed alone, the site would have deployed without its map.
+- Root cause: pnpm's launchers call `wslpath` on WSL, which hangs when Windows does not answer; `cf-deploy.mjs` treated any bucket failure as "R2 not enabled".
+- Resolution: `scripts/bin/wslpath` fails at once inside `mise` commands; `cf-deploy.mjs` limits how long wrangler may run and stops when the bucket or map upload fails.
+- Guardrail: check — apps/web/scripts/cf-deploy.mjs
+- Status: automated

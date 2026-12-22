@@ -361,6 +361,8 @@ export async function uploadBasemapArchive({
       cwd: path.resolve(import.meta.dirname, '..'),
       stdio: ['inherit', 'pipe', 'pipe'],
       shell: process.platform === 'win32',
+      timeout: 5 * 60 * 1000,
+      killSignal: 'SIGKILL',
     })
     return normalizeWranglerResult(result)
   },

@@ -9,7 +9,7 @@
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash"
   },
-  // needs-r2-start (cf-deploy strips this block when R2 is not yet enabled)
+  // needs-r2-start (cf-deploy strips this block only with HFF_SKIP_R2=1)
   "r2_buckets": [
     {
       "binding": "BASEMAP",
