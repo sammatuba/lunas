@@ -35,3 +35,5 @@ mise run mcp:seed       # build & seed local D1 for MCP
 mise run mcp:dev        # local MCP server at http://127.0.0.1:8790/mcp
 mise run verify         # full production build + Playwright e2e + Lighthouse budgets
 ```
+
+Made by [Sam Matuba](https://sammatuba.com).

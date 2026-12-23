@@ -15,6 +15,12 @@ export function Footer() {
             Lunas is a public-good directory and MCP reference of official Philippine health
             facility records. No accounts, no tracking, no personal data.
           </p>
+          <p className="text-sm text-background/70">
+            Made by{' '}
+            <a className="underline hover:text-background" href="https://sammatuba.com">
+              Sam Matuba
+            </a>
+          </p>
         </div>
 
         <div className="flex flex-col-reverse items-start gap-4 md:flex-row md:items-center">
