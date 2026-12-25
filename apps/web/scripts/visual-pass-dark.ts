@@ -6,7 +6,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { chromium } from '@playwright/test'
+import { chromium, type Page } from '@playwright/test'
 
 const BASE_URL = process.argv[2] ?? 'http://127.0.0.1:3003'
 const OUT_DIR = path.resolve(process.cwd(), '../../.local/verification/lunas-dark-pass')
@@ -19,7 +19,7 @@ async function main(): Promise<void> {
   const summary: { states: Record<string, string[]> } = { states: {} }
   const browser = await chromium.launch({ channel: 'chromium' })
 
-  const watch = (page: import('@playwright/test').Page, label: string) => {
+  const watch = (page: Page, label: string) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`))
     page.on('console', (message) => {
@@ -31,10 +31,23 @@ async function main(): Promise<void> {
     summary.states[label] = errors
   }
 
-  const applyDark = async (page: import('@playwright/test').Page): Promise<void> => {
+  const applyDark = async (page: Page): Promise<void> => {
     await page.addInitScript(() => {
       window.localStorage.setItem('payload-theme', 'dark')
     })
+  }
+
+  const captureSections = async (page: Page, device: string) => {
+    for (const [name, slug] of [
+      ['Facility discovery', 'categories'],
+      ['Featured facilities', 'featured'],
+    ] as const) {
+      const section = page.getByRole('region', { name })
+      await section.evaluate((element) =>
+        window.scrollBy({ top: element.getBoundingClientRect().top - 80, behavior: 'instant' }),
+      )
+      await page.screenshot({ path: path.join(OUT_DIR, `${device}-01-${slug}-dark.png`) })
+    }
   }
 
   const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } })
@@ -47,12 +60,13 @@ async function main(): Promise<void> {
     path: path.join(OUT_DIR, 'desktop-01-landing-dark.png'),
     fullPage: false,
   })
+  await captureSections(page, 'desktop')
 
   const detail = await desktop.newPage()
   watch(detail, 'desktop-detail')
   await applyDark(detail)
   await detail.goto(`${BASE_URL}${DETAIL_PATH}`, { waitUntil: 'load' })
-  await detail.waitForTimeout(2_000)
+  await detail.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
   await detail.screenshot({
     path: path.join(OUT_DIR, 'desktop-02-detail-dark.png'),
     fullPage: true,
@@ -77,6 +91,7 @@ async function main(): Promise<void> {
   await mpage.goto(`${BASE_URL}/`, { waitUntil: 'load' })
   await mpage.waitForTimeout(6_000)
   await mpage.screenshot({ path: path.join(OUT_DIR, 'mobile-01-landing-dark.png') })
+  await captureSections(mpage, 'mobile')
   await mobile.close()
 
   await browser.close()

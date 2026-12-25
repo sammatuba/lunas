@@ -1,4 +1,3 @@
-import { ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next/types'
 import { JsonLd } from '@/components/JsonLd'
 import { loadRegistryProvenance } from '@/utilities/facilityRegistry'
@@ -47,10 +46,9 @@ export default async function AboutPage() {
           <div className="max-w-3xl">
             <h1 className="text-4xl font-semibold tracking-tight">Where our data comes from</h1>
             <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
-              Every facility here mirrors official records: the Department of Health&rsquo;s
-              National Health Facility Registry (NHFR) and PhilHealth&rsquo;s accredited-facility
-              lists. For each source, this page shows when we captured it, under what license, and
-              its content hash, so anyone can re-check it.
+              Lunas combines the Department of Health’s National Health Facility Registry (NHFR)
+              with PhilHealth’s lists of accredited facilities. You can check each source, capture
+              date, reuse note and file hash below.
             </p>
           </div>
         </div>
@@ -59,45 +57,20 @@ export default async function AboutPage() {
       <div className="container pt-10">
         <section aria-labelledby="policy-heading" className="mb-12 max-w-3xl">
           <h2 className="mb-3 text-xl font-semibold" id="policy-heading">
-            What we publish, and what we never publish
+            How we check the records
           </h2>
-          <ul className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
-            <li className="flex items-start gap-2">
-              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
-                Facility facts are exactly what the registries record. We never add claims they do
-                not make: no operating hours, affiliations, or accessibility attributes. One repair:
-                DOH&rsquo;s export lost the letter &Ntilde;, and we restore it in the words that had
-                it, such as Para&ntilde;aque.
-              </span>
+          <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground marker:text-primary">
+            <li>
+              We check file hashes against capture receipts and count rejected rows. A failed check
+              or conflicting duplicate stops the build.
             </li>
-            <li className="flex items-start gap-2">
-              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
-                Published files are hash-verified against each source&rsquo;s capture receipt; a
-                provenance or quality failure blocks publication.
-              </span>
+            <li>
+              When both registries list a facility, DOH takes priority. PhilHealth fills gaps. You
+              can see conflicting values side by side.
             </li>
-            <li className="flex items-start gap-2">
-              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
-                Invalid rows are counted and reported, never silently dropped; conflicting
-                duplicates stop the build.
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
-                Where DOH and PhilHealth record the same facility, DOH values lead, PhilHealth fills
-                the blanks, and differing values are shown side by side.
-              </span>
-            </li>
-            <li className="flex items-start gap-2">
-              <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
-                Site-provided descriptions are labeled as such and never part of the registry
-                record.
-              </span>
+            <li>
+              We restore missing letters in names such as Parañaque. We never infer hours,
+              affiliations or accessibility. We label our own descriptions separately.
             </li>
           </ul>
         </section>
@@ -108,7 +81,7 @@ export default async function AboutPage() {
           </h2>
           {provenance.builtAt ? (
             <p className="mb-4 text-sm text-muted-foreground">
-              Artifacts built {formatDate(provenance.builtAt)} (UTC).
+              Directory built {formatDate(provenance.builtAt)} (UTC).
             </p>
           ) : null}
           {provenance.rowCounts ? (
@@ -186,8 +159,10 @@ export default async function AboutPage() {
                       </dd>
                     </div>
                     <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-                      <dt className="text-muted-foreground">License</dt>
-                      <dd>{source.license ?? 'Not recorded'}</dd>
+                      <dt className="text-muted-foreground">Reuse</dt>
+                      <dd className="max-w-prose leading-relaxed">
+                        {source.license ?? 'Not recorded'}
+                      </dd>
                     </div>
                     <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
                       <dt className="text-muted-foreground">SHA-256 (capture)</dt>
@@ -198,7 +173,9 @@ export default async function AboutPage() {
                     {source.notes ? (
                       <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
                         <dt className="text-muted-foreground">Capture notes</dt>
-                        <dd className="text-muted-foreground">{source.notes}</dd>
+                        <dd className="max-w-prose leading-relaxed text-muted-foreground">
+                          {source.notes}
+                        </dd>
                       </div>
                     ) : null}
                   </dl>
@@ -216,7 +193,7 @@ export function generateMetadata(): Metadata {
   return {
     title: 'Data provenance',
     description:
-      'Full provenance for the Lunas Philippine health facility registry: captured official DOH and PhilHealth sources, retrieval dates, licenses, content hashes, and quality counts.',
+      'Check the DOH and PhilHealth sources, dates, reuse notes, file hashes and counts behind Lunas.',
     alternates: {
       canonical: '/about',
     },

@@ -41,12 +41,16 @@ export async function generateStaticParams(): Promise<Array<{ facilityId: string
   return registry.facilities.map((facility) => ({ facilityId: facility.facilityId }))
 }
 
-function formatDate(isoTimestamp: string): string {
-  const parsed = new Date(isoTimestamp)
-  if (Number.isNaN(parsed.getTime())) {
-    return isoTimestamp
-  }
-  return new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' }).format(parsed)
+const captureDate = new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' })
+
+function captured(instant?: string) {
+  if (!instant) return null
+  return (
+    <>
+      {' (captured '}
+      <time dateTime={instant}>{captureDate.format(new Date(instant))}</time> UTC)
+    </>
+  )
 }
 
 function precisionNote(precision: 'approximate' | 'exact' | 'unknown'): string {
@@ -419,10 +423,6 @@ export default async function FacilityDetailPage({ params }: Args) {
           <div className="mt-4 flex max-w-prose items-start gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
             <p>
-              All details on this page mirror the official DOH and PhilHealth registry records
-              captured{' '}
-              {registry.retrievedAt ? `on ${formatDate(registry.retrievedAt)}` : 'in this snapshot'}
-              .{' '}
               <a
                 className="underline underline-offset-4"
                 href={facility.sourceUrl}
@@ -431,6 +431,7 @@ export default async function FacilityDetailPage({ params }: Args) {
               >
                 {facility.secondaryRecord ? 'DOH source' : 'This facility\u2019s source'}
               </a>
+              {captured(registry.capturedAtBySource.get(facility.sourceId ?? ''))}
               {facility.secondaryRecord ? (
                 <>
                   {' · '}
@@ -442,6 +443,9 @@ export default async function FacilityDetailPage({ params }: Args) {
                   >
                     PhilHealth source
                   </a>
+                  {captured(
+                    registry.capturedAtBySource.get(facility.secondaryRecord.sourceId ?? ''),
+                  )}
                 </>
               ) : null}
               {' · '}
@@ -548,9 +552,11 @@ export default async function FacilityDetailPage({ params }: Args) {
               </p>
             </div>
           ) : null}
-          <p className="mt-2 text-xs text-muted-foreground">
-            Basemap &copy; Protomaps &middot; Map data &copy; OpenStreetMap contributors
-          </p>
+          {hasCoordinates ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Basemap &copy; Protomaps &middot; Map data &copy; OpenStreetMap contributors
+            </p>
+          ) : null}
         </section>
       </div>
 

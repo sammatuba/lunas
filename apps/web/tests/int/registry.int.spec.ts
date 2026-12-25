@@ -17,6 +17,7 @@ const artifactsDir = path.join(process.cwd(), 'deployed-artifacts')
 const manifest = JSON.parse(readFileSync(path.join(artifactsDir, 'manifest.json'), 'utf8')) as {
   artifacts?: Array<{ path: string; sha256: string }>
   rowCounts?: { published?: number }
+  sourceReceipt: Record<string, { retrievedAt: string }>
 }
 
 function sha256OfFile(fileName: string): string {
@@ -38,6 +39,19 @@ describe('committed artifacts', () => {
     const entry = manifest.artifacts?.find((artifact) => artifact.path === 'facilities.json')
     expect(entry).toBeDefined()
     expect(sha256OfFile('facilities.json')).toBe(entry?.sha256)
+  })
+
+  it('keeps a receipt date for every primary and secondary source in the registry', async () => {
+    const registry = await loadFacilityRegistry()
+    const ids = new Set<string | undefined | null>()
+    for (const facility of registry.facilities) {
+      ids.add(facility.sourceId)
+      if (facility.secondaryRecord) ids.add(facility.secondaryRecord.sourceId)
+    }
+    for (const id of ids) {
+      if (!id) throw new Error('Missing source ID')
+      expect(registry.capturedAtBySource.get(id)).toBe(manifest.sourceReceipt[id]!.retrievedAt)
+    }
   })
 
   it('every published row validates against the hospital facility contract', async () => {

@@ -1,8 +1,8 @@
 // Post-export pipeline for the Lunas static PWA. Runs after `next build`
 // (`output: 'export'` → `out/`):
-//   1. Strip per-page RSC payload files (*.txt) so the ~17.7k-page export fits
+//   1. Strip per-page RSC payload files (*.txt) so the export fits
 //      under Cloudflare Workers' 20,000-file free-plan static asset cap.
-//   2. Stage committed data artifacts into out/data/ and basemap into
+//   2. Stage only summary.json into out/data/ and the basemap into
 //      out/basemap/ (with .assetsignore so wrangler never uploads the 320 MB
 //      archive; production serves it from R2 via the worker range proxy).
 //   3. Generate sitemap.xml (shell + category hubs + region hubs + legal/MCP),
@@ -18,10 +18,10 @@ import {
   readFileSync,
   rmdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
+import { checkPublicFiles } from './release-guard.mjs'
 import { retiredFacilityRedirects } from './retired-facilities.mjs'
 
 const outDir = path.join(process.cwd(), 'out')
@@ -134,10 +134,14 @@ for (const entry of readdirSync(outDir, { recursive: true, withFileTypes: true }
   if (entry.isDirectory() && readdirSync(full).length === 0) rmdirSync(full)
 }
 
+// Keep the application license accessible even though Next's .txt payloads
+// above are not part of the deployment.
+copyFileSync(path.join(process.cwd(), 'LICENSE.txt'), path.join(outDir, 'LICENSE.txt'))
+
 // --- 2. stage data artifacts ----------------------------------------------
 const dataOut = path.join(outDir, 'data')
 mkdirSync(dataOut, { recursive: true })
-const DATA_FILES = ['facilities.parquet', 'facilities-index.json', 'summary.json', 'featured.json']
+const DATA_FILES = ['summary.json']
 for (const file of DATA_FILES) {
   const source = path.join(artifactsDir, file)
   if (!existsSync(source)) {
@@ -223,24 +227,25 @@ if (chunks.length === 1) {
 writeFileSync(path.join(outDir, 'sitemap.xml'), shellSitemap)
 writeFileSync(
   path.join(outDir, 'robots.txt'),
-  `User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/facilities-sitemap.xml\n`,
+  `# Search, citations and user-requested answers are welcome.
+User-agent: *
+Allow: /
+
+# Decline training where separate controls are supported.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: __usage_ai-training
+Disallow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/facilities-sitemap.xml\n`,
 )
 
 // --- 3b. llms.txt + llms-full.txt (AEO surface) ----------------------------
-const licenseNotes = [
-  ...new Set(
-    Object.values(manifest.sourceReceipt ?? {})
-      .map((receipt) => receipt?.license)
-      .filter((license) => typeof license === 'string' && license.length > 0),
-  ),
-]
 const exampleFacilityId = rows.length > 0 ? encodeURIComponent(rows[0].facilityId) : 'DOH0001'
 
 const llmsTxt = `# Lunas
 
-> Lunas (${SITE_URL}) is a public, provenance-backed directory and remote MCP reference server covering ${rows.length.toLocaleString('en-PH')} Philippine health facilities: every hospital and animal bite treatment center in the DOH National Health Facility Registry (NHFR), plus facilities recorded in official PhilHealth accredited-facility lists (dialysis, animal bite, TB-DOTS, maternity care, YAKAP, GAMOT, laboratories, and more). Values come verbatim from those registries; where both record the same facility, DOH values lead, PhilHealth fills the blanks, and differing values are shown side by side. Lunas adds no claims, publishes no unrecorded operating hours, and never infers missing data. Web search runs locally in the visitor's browser; user coordinates never leave the device.
+> Lunas (${SITE_URL}) lists ${rows.length.toLocaleString('en-PH')} Philippine health facilities from the DOH National Health Facility Registry (NHFR) and PhilHealth accreditation lists. The directory includes hospitals, animal bite treatment centers, dialysis, TB-DOTS, maternity care, YAKAP, GAMOT and laboratories. When both sources list a facility, DOH values lead, PhilHealth fills gaps and the directory shows any differences side by side. The web app retrieves matching cards in small pages. Your device ranks distances without sending GPS coordinates.
 
-Artifact snapshot built ${builtAt}${licenseNotes.length > 0 ? `; recorded source licenses: ${licenseNotes.join('; ')}` : ''}.
+Snapshot built ${builtAt}. Check each [original source](${SITE_URL}/about) for reuse terms.
 
 ## Remote MCP Server (ChatGPT, Claude, Gemini, MCP clients)
 
@@ -251,18 +256,17 @@ Artifact snapshot built ${builtAt}${licenseNotes.length > 0 ? `; recorded source
 
 ## Directory pages
 
-- [${SITE_URL}/](${SITE_URL}/): interactive discovery map & local search — filter by category, region, province, ownership, or distance.
+- [${SITE_URL}/](${SITE_URL}/): interactive discovery map and search — filter by category, region, province, ownership, or distance.
 - [${SITE_URL}/categories](${SITE_URL}/categories): browse all ${categoryEntries.length} Philippine health care categories (e.g. [hospitals](${SITE_URL}/categories/hospital), [animal bite](${SITE_URL}/categories/animal-bite), [dialysis](${SITE_URL}/categories/dialysis), [maternity](${SITE_URL}/categories/maternity)).
 - [${SITE_URL}/regions](${SITE_URL}/regions): browse all ${canonicalRegionCounts.length} canonical Philippine regions (e.g. [NCR](${SITE_URL}/regions/ncr), [CALABARZON](${SITE_URL}/regions/calabarzon), [Central Visayas](${SITE_URL}/regions/central-visayas)).
 - [${SITE_URL}/facilities/{facilityId}](${SITE_URL}/facilities/${exampleFacilityId}): per-facility profile pages (${rows.length.toLocaleString('en-PH')} pages; all listed in the facilities sitemap).
-- [${SITE_URL}/about](${SITE_URL}/about): full data provenance — source URLs, capture timestamps, licenses, and SHA-256 hashes.
+- [${SITE_URL}/about](${SITE_URL}/about) lists source URLs, capture dates, reuse notes and SHA-256 hashes.
 - [${SITE_URL}/privacy](${SITE_URL}/privacy) · [${SITE_URL}/terms](${SITE_URL}/terms): privacy policy and terms of service.
 
-## Data files
+## Reuse
 
-- [${SITE_URL}/data/facilities.parquet](${SITE_URL}/data/facilities.parquet): complete queryable registry (zstd Parquet).
-- [${SITE_URL}/data/summary.json](${SITE_URL}/data/summary.json): landing aggregates (totals, category groups, regions).
-- [${SITE_URL}/data/featured.json](${SITE_URL}/data/featured.json): daily-rotating featured facility pool.
+Please use individual facility pages or the read-only MCP tools. Cite Lunas, the official source and the specific facility URL. Use the official registries for bulk records. See [terms](${SITE_URL}/terms).
+
 - [${SITE_URL}/llms-full.txt](${SITE_URL}/llms-full.txt): expanded index of every category hub, region hub, and MCP tool.
 
 ## Sitemaps
@@ -354,10 +358,10 @@ writeFileSync(
 
 // --- 5. file-count gate ----------------------------------------------------
 const finalCount = walk(outDir).length
-const parquetBytes = statSync(path.join(dataOut, 'facilities.parquet')).size
+checkPublicFiles(outDir)
 
 console.log(
-  `postbuild: stripped ${stripped} RSC payload files; staged ${DATA_FILES.length} data artifacts (parquet ${(parquetBytes / 1_048_576).toFixed(1)} MB); shell sitemap URLs: ${shellPaths.length}; facilities sitemap URLs: ${rows.length}; final file count: ${finalCount}`,
+  `postbuild: stripped ${stripped} RSC payload files; staged ${DATA_FILES.length} data artifacts; shell sitemap URLs: ${shellPaths.length}; facilities sitemap URLs: ${rows.length}; final file count: ${finalCount}`,
 )
 
 if (finalCount > MAX_FILES) {

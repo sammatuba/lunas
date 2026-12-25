@@ -3,7 +3,12 @@
   "name": "lunas-web",
   "main": "cf-worker/index.ts",
   "compatibility_date": "2026-11-01",
+  "ratelimits": [
+    { "name": "SEARCH_LIMIT", "namespace_id": "36801", "simple": { "limit": 240, "period": 60 } },
+    { "name": "NEARBY_LIMIT", "namespace_id": "36803", "simple": { "limit": 5, "period": 60 } }
+  ],
   "assets": {
+    "run_worker_first": ["/api/*", "/basemap/*"],
     "directory": "./out",
     "binding": "ASSETS",
     "not_found_handling": "404-page",

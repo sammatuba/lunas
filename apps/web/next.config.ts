@@ -7,9 +7,8 @@ const dirname = path.dirname(__filename)
 
 // Amendment 4 (2026-11-10): the site is a fully static export — every page
 // (including all facility detail pages) is prerendered at build time
-// and served from Cloudflare's edge as files. There is no server runtime:
-// no Payload, no database, no API routes. Client-side data comes from
-// committed static artifacts (facilities-index.json, searched in memory).
+// and served from Cloudflare’s edge as files. Search requests go to the separate
+// Worker handler, with the same handler mounted locally for development.
 const nextConfig: NextConfig = {
   output: 'export',
   // Next stamps this id into every page. Its default is random, which made every

@@ -13,8 +13,9 @@ import { isoInstantOrNull, parseFacilityRows } from './registryRecord'
 export interface FacilityRegistry {
   facilities: HospitalFacility[]
   builtAt: string | null
-  /** ISO timestamp the NHFR source was captured, from the manifest source receipt. */
+  /** Earliest receipt for the combined registry. Individual records use their own source. */
   retrievedAt: string | null
+  capturedAtBySource: ReadonlyMap<string, string>
 }
 
 // Only the manifest fields this app reads are declared; looseObject keeps the
@@ -45,7 +46,7 @@ const ManifestSchema = z.looseObject({
     .nullish(),
 })
 
-/** One contributing source, as recorded in the artifact manifest. */
+/** One contributing source with a public reuse note. */
 export interface RegistrySource {
   sourceId: string
   sourceUrl: string | null
@@ -88,38 +89,18 @@ async function readArtifact(artifactsDir: string, name: string): Promise<unknown
   }
 }
 
-function loadBundledManifestTimestamps(): { builtAt: string | null; retrievedAt: string | null } {
-  const parsed = ManifestSchema.safeParse(manifestBundled)
-  if (!parsed.success) {
-    return { builtAt: null, retrievedAt: null }
+function manifestTimestamps(raw: unknown): Omit<FacilityRegistry, 'facilities'> {
+  const manifest = ManifestSchema.safeParse(raw).data
+  const capturedAtBySource = new Map<string, string>()
+  for (const [id, receipt] of Object.entries(manifest?.sourceReceipt ?? {})) {
+    const captured = isoInstantOrNull(receipt.retrievedAt)
+    if (captured) capturedAtBySource.set(id, captured)
   }
-  const retrievedDates = Object.values(parsed.data.sourceReceipt ?? {})
-    .map((receipt) => isoInstantOrNull(receipt?.retrievedAt))
-    .filter((value): value is string => value !== null)
-    .sort()
+  const dates = [...capturedAtBySource.values()].sort((a, b) => Date.parse(a) - Date.parse(b))
   return {
-    builtAt: isoInstantOrNull(parsed.data.builtAt),
-    retrievedAt: retrievedDates[0] ?? null,
-  }
-}
-
-async function loadManifestTimestamps(
-  artifactsDir: string,
-): Promise<{ builtAt: string | null; retrievedAt: string | null }> {
-  const parsed = ManifestSchema.safeParse(await readArtifact(artifactsDir, 'manifest.json'))
-  if (!parsed.success) {
-    return { builtAt: null, retrievedAt: null }
-  }
-  // The combined registry unions several receipted captures. The registry-level
-  // capture date is the earliest receipt so no source is described as fresher
-  // than it is; per-source dates render on the provenance page.
-  const retrievedDates = Object.values(parsed.data.sourceReceipt ?? {})
-    .map((receipt) => isoInstantOrNull(receipt?.retrievedAt))
-    .filter((value): value is string => value !== null)
-    .sort()
-  return {
-    builtAt: isoInstantOrNull(parsed.data.builtAt),
-    retrievedAt: retrievedDates[0] ?? null,
+    builtAt: isoInstantOrNull(manifest?.builtAt),
+    retrievedAt: dates[0] ?? null,
+    capturedAtBySource,
   }
 }
 
@@ -140,14 +121,14 @@ export async function loadFacilityRegistry(
   }
   let [rawHospitals, manifest] = await Promise.all([
     readArtifact(artifactsDir, 'facilities.json'),
-    loadManifestTimestamps(artifactsDir),
+    readArtifact(artifactsDir, 'manifest.json'),
   ])
   if (rawHospitals === null) {
     // Filesystem artifacts unavailable (Cloudflare workerd): serve the
     // committed, bundle-inlined registry snapshot instead. Triggered by the
     // data file alone so test fixtures with partial manifests keep working.
     rawHospitals = facilitiesBundled as unknown
-    manifest = loadBundledManifestTimestamps()
+    manifest = manifestBundled
   }
 
   const rows = Array.isArray(rawHospitals) ? rawHospitals : []
@@ -160,9 +141,8 @@ export async function loadFacilityRegistry(
   }
 
   const registry: FacilityRegistry = {
-    builtAt: manifest.builtAt,
+    ...manifestTimestamps(manifest),
     facilities,
-    retrievedAt: manifest.retrievedAt,
   }
   registryCache.set(artifactsDir, registry)
   return registry
@@ -170,9 +150,7 @@ export async function loadFacilityRegistry(
 
 /**
  * Full provenance for the /about page: every contributing source with its
- * receipt facts, straight from the artifact manifest — no source knowledge is
- * hardcoded in the app, so a data refresh that adds or removes sources is
- * reflected automatically.
+ * receipt facts. A legacy internal label alone cannot establish reuse terms.
  */
 export async function loadRegistryProvenance(
   options: { artifactsDir?: string } = {},
@@ -186,7 +164,10 @@ export async function loadRegistryProvenance(
   }
   const sources: RegistrySource[] = Object.entries(parsed.data.sourceReceipt ?? {}).map(
     ([sourceId, receipt]) => ({
-      license: typeof receipt.license === 'string' ? receipt.license : null,
+      license:
+        receipt.license === 'Public domain - DOH NHFR'
+          ? 'Check reuse terms with the Department of Health.'
+          : (receipt.license ?? null),
       notes: typeof receipt.notes === 'string' ? receipt.notes : null,
       retrievedAt: isoInstantOrNull(receipt.retrievedAt),
       sha256: typeof receipt.sha256 === 'string' ? receipt.sha256 : null,

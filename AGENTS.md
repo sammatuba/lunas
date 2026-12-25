@@ -6,7 +6,7 @@
 
 ## Repository map
 
-- `apps/web` (`@lunas/web`): static-export PWA directory (`output: 'export'`), in-browser search over a small index, SEO/AEO hubs, and Cloudflare Worker R2 basemap range proxy (`lunas-web`).
+- `apps/web` (`@lunas/web`): static-export PWA directory (`output: 'export'`), bounded search with on-device distance ranking, SEO/AEO hubs, and Cloudflare Worker R2 basemap range proxy (`lunas-web`).
 - `apps/mcp` (`@lunas/mcp`): production remote MCP server (`lunas-mcp`) over Streamable HTTP + Cloudflare D1 for ChatGPT, Claude, Gemini, and MCP clients.
 - `apps/og` (`@lunas/og`): dynamic 1200×630 OpenGraph card Worker (`lunas-og`) backed by D1 + `resvg-wasm`.
 - `packages/contracts` (`@lunas/contracts`): runtime-neutral Zod schemas for facilities and provenance.
@@ -33,7 +33,7 @@ Use root `mise run` entrypoints only (kept in lockstep with `mise.toml` and `scr
 - Apps (`apps/*`) may import shared packages (`packages/*`). Shared packages must never import app code.
 - `@lunas/contracts` imports no React, Next.js, Cloudflare Workers, or Node-only APIs.
 - `@lunas/maps` and `packages/data-foundation` stay domain-neutral; source mappings and category taxonomy live under `apps/web/`.
-- `apps/web/deployed-artifacts/facilities.json` is the complete committed registry index; `facilities-index.json` is the projection the browser searches, and `facilities.parquet` is the public dataset download.
+- `apps/web/deployed-artifacts/facilities.json` is the complete committed registry index; `facilities-index.json` powers the Worker, and `facilities.parquet` is a build artifact. Keep all three out of public assets. Serve records through the app.
 
 ## Generated files
 

@@ -1,8 +1,9 @@
 'use client'
 
-import { formatDistance, type GeoOrigin } from '@lunas/maps/geo'
+import { formatDistance } from '@lunas/maps/geo'
 import { googleMapsDirectionsUrl, SAKAY_APP_URL } from '@lunas/maps/navigation'
 import {
+  ArrowRight,
   BedDouble,
   CircleCheck,
   ExternalLink,
@@ -49,8 +50,6 @@ export interface FacilityCardProps {
   onSelect?: (facilityId: string) => void
   /** Show Navigate/Commute/sakay hand-offs (requires recorded coordinates). */
   showNavigation?: boolean
-  /** The visitor's in-browser location, included in hand-offs only when given. */
-  origin?: GeoOrigin | null
   /** Optional photo/fallback tile (featured cards); rendered beside the body. */
   photo?: React.ReactNode
 }
@@ -64,7 +63,6 @@ export function FacilityCard({
   isSelected = false,
   onSelect,
   showNavigation = false,
-  origin = null,
   photo,
 }: FacilityCardProps) {
   const hasCoordinates = facility.latitude !== null && facility.longitude !== null
@@ -144,7 +142,7 @@ export function FacilityCard({
 
   return (
     <article
-      className={`rounded-lg border bg-card shadow-xs transition-[border-color,box-shadow,transform] duration-200 ${
+      className={`flex h-full flex-col rounded-lg border bg-card shadow-xs transition-[border-color,box-shadow,transform] duration-200 ${
         isSelected
           ? 'border-transparent ring-2 ring-ring ring-offset-2 ring-offset-background'
           : 'border-border hover:-translate-y-0.5 hover:border-input hover:shadow-sm'
@@ -160,16 +158,18 @@ export function FacilityCard({
           <span className="min-w-0 flex-1">{body}</span>
         </button>
       ) : (
-        <div className={`flex items-stretch gap-3 px-4 py-4 ${photo ? '' : 'py-4'}`}>
+        <div className="flex items-start gap-3 p-4">
           {photo}
-          <div className="min-w-0 flex-1">{body}</div>
+          <div className="min-w-0 flex-1 break-words">{body}</div>
         </div>
       )}
-      <div className="flex flex-wrap gap-2 px-4 pb-4 pt-1">
+      <div className="mt-auto flex flex-wrap gap-2 px-4 pb-4 pt-1">
         <Button asChild className={actionButtonClass} size="sm">
           {/* Plain anchor: internal navigation is a document load on this
               prerendered site (no client router, no RSC payload fetches). */}
-          <a href={detailHref}>View details</a>
+          <a href={detailHref}>
+            View details <ArrowRight aria-hidden="true" />
+          </a>
         </Button>
         {showNavigation && hasCoordinates ? (
           <>
@@ -180,7 +180,6 @@ export function FacilityCard({
                     latitude: facility.latitude ?? 0,
                     longitude: facility.longitude ?? 0,
                   },
-                  origin,
                   travelmode: 'driving',
                 })}
                 rel="noopener noreferrer"
@@ -220,7 +219,6 @@ export function FacilityCard({
                         latitude: facility.latitude ?? 0,
                         longitude: facility.longitude ?? 0,
                       },
-                      origin,
                       travelmode: 'transit',
                     })}
                     rel="noopener noreferrer"

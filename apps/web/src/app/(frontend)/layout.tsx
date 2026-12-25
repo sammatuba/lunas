@@ -13,8 +13,7 @@ import { cn } from '@/utilities/ui'
 import './globals.css'
 import { getServerSideURL } from '@/utilities/getURL'
 
-// The docked mobile pane pill sits at bottom-[max(0.75rem,env(safe-area-inset-bottom))];
-// viewportFit lets the browser report the true inset on notched devices.
+// Let the browser report safe area insets on notched devices.
 export const viewport: Viewport = {
   viewportFit: 'cover',
 }

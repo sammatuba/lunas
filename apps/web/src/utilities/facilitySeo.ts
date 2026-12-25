@@ -165,8 +165,8 @@ export function buildWebsiteJsonLd(baseUrl: string): JsonLdObject {
 
 /**
  * Dataset schema for the provenance page: describes the registry as a
- * citable dataset (Google Dataset Search, answer engines). The manifest's
- * license notes are prose, not license URLs, so they live in the
+ * citable dataset (Google Dataset Search, answer engines). The public
+ * reuse notes are prose, so they live in the
  * description instead of the schema.org `license` property.
  */
 export function buildDatasetJsonLd(provenance: RegistryProvenance, baseUrl: string): JsonLdObject {
@@ -179,10 +179,10 @@ export function buildDatasetJsonLd(provenance: RegistryProvenance, baseUrl: stri
     ),
   ]
   const description =
-    `A public, static directory of Philippine health facilities mirroring official ` +
+    `A public directory of Philippine health facilities mirroring official ` +
     `DOH NHFR and PhilHealth accredited-facility records. Every source is captured ` +
     `with a provenance receipt (URL, retrieval timestamp, SHA-256)` +
-    (licenses.length > 0 ? `; recorded licenses: ${licenses.join('; ')}.` : '.')
+    (licenses.length > 0 ? `. Reuse notes: ${licenses.join(' ')}` : '.')
   const jsonLd: JsonLdObject = {
     '@context': 'https://schema.org',
     '@type': 'Dataset',
@@ -203,13 +203,7 @@ export function buildDatasetJsonLd(provenance: RegistryProvenance, baseUrl: stri
       'Philippines',
       'health facilities',
     ],
-    distribution: [
-      {
-        '@type': 'DataDownload',
-        encodingFormat: 'application/x-parquet',
-        contentUrl: `${base}/data/facilities.parquet`,
-      },
-    ],
+    usageInfo: `${base}/terms`,
   }
   if (provenance.builtAt) {
     jsonLd.dateModified = provenance.builtAt

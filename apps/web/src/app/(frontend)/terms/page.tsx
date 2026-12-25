@@ -21,7 +21,7 @@ export default function TermsOfServicePage() {
         <div className="container pb-8 pt-12">
           <div className="max-w-3xl">
             <h1 className="text-4xl font-semibold tracking-tight">Terms of Service</h1>
-            <p className="mt-3 text-sm text-muted-foreground">Last updated: December 19, 2026</p>
+            <p className="mt-3 text-sm text-muted-foreground">Last updated: December 25, 2026</p>
           </div>
         </div>
       </section>
@@ -60,10 +60,28 @@ export default function TermsOfServicePage() {
             3. Acceptable use of web &amp; MCP endpoints
           </h2>
           <p>
-            The Lunas website, Parquet dataset, and remote MCP endpoint (
-            <span className="font-mono text-foreground">/mcp</span>) are offered free of charge for
-            human and AI assistant reference. Automated clients must respect reasonable request
-            volumes and must not attempt to disrupt service availability.
+            Look up a facility for free here or through the read-only MCP tools. Links, reviews and
+            brief quotes with credit are welcome. When answering a question, name Lunas, link to the
+            facility page and cite the official source. Please respect the service limits.
+          </p>
+          <p>
+            For bulk records, go to the{' '}
+            <a className="underline" href="/about">
+              official registries
+            </a>
+            . Their records and public facts keep their own terms. Sam Matuba reserves rights in the
+            original code, design and protectable selection and arrangement of this directory.
+            Please{' '}
+            <a className="underline" href="mailto:jscmatuba@gmail.com">
+              ask first
+            </a>{' '}
+            before copying those elements, extracting or mirroring the compiled directory,
+            republishing it or using it for model training. Existing licenses and legal exceptions
+            still apply. Read the{' '}
+            <a className="underline" href="/LICENSE.txt">
+              full terms for reuse
+            </a>
+            .
           </p>
         </section>
 

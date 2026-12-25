@@ -1,0 +1,35 @@
+Lunas | Copyright and permissions
+
+Copyright © Sam Matuba. All rights reserved in my original, copyrightable
+contributions to Lunas, except as allowed below.
+
+The code, original design and any protected selection, arrangement and
+annotations in the processed directory are covered. DOH and PhilHealth records
+and facts remain subject to their own terms. The public app and read-only MCP
+tools are available for individual lookups. Please use the official registries
+for bulk records. This notice applies from the revision introducing it. Copies
+previously made available under MIT keep those permissions, including the
+earlier web package.
+
+You’re welcome to use the published work as intended, link to it, review it and
+quote brief passages with credit. Please name Sam Matuba and Lunas and link to
+the source below.
+
+Search engines and assistants may index public pages and answer questions about
+them. Summarize in your own words, credit the author and link directly to the
+source. Accessibility tools and ordinary browser caching are welcome.
+
+Please ask for written permission before reusing my code, copying the
+distinctive visual composition or design assets, republishing the work,
+mirroring it, or using it to build training datasets or train or fine-tune
+models. Credit alone does not grant those permissions. Do not pass the work off
+as your own or imply my endorsement.
+
+This notice leaves existing licenses, third-party rights, platform permissions
+(including GitHub’s public-repository features), and legal exceptions such as
+fair use intact. It makes no claim over ideas, facts, general styles or material
+without copyright protection.
+
+https://lunas.sammatuba.com/
+
+Permission requests go to jscmatuba@gmail.com.

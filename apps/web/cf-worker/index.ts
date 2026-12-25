@@ -1,13 +1,18 @@
 // Cloudflare worker for the static PWA (Amendment 4). Static assets in out/
 // are matched BEFORE this script runs; only unmatched requests land here —
-// in practice just /basemap/*, the PMTiles byte-range lane backed by R2.
+// /api/directory does bounded lookups and /basemap/* serves R2 byte ranges.
 //
 // Repository invariant: PMTiles reads and all 206 responses bypass
 // service-worker caches, so the origin must answer Range requests directly
 // with `cache-control: no-store` — the browser re-requests ranges every
 // session and the archive never hides behind an intermediary cache.
 
+import { SEARCH_PATH } from '../src/utilities/facilitiesQuery'
+import { type Budget, directory } from './directory'
+
 interface Env {
+  SEARCH_LIMIT: Budget
+  NEARBY_LIMIT: Budget
   // Absent only after a deploy with HFF_SKIP_R2=1; the basemap route then
   // answers 503.
   BASEMAP?: R2Bucket
@@ -20,7 +25,14 @@ export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url)
 
+    if (url.pathname === SEARCH_PATH) {
+      return directory(request, env.SEARCH_LIMIT, env.NEARBY_LIMIT)
+    }
+
     if (url.pathname.startsWith(BASEMAP_PREFIX)) {
+      if (url.pathname !== '/basemap/basemap.pmtiles') {
+        return new Response(null, { status: 404 })
+      }
       if (!env.BASEMAP) {
         return new Response('Basemap lane pending R2 enablement on this account', {
           status: 503,
@@ -30,7 +42,7 @@ export default {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return new Response('Method not allowed', { status: 405 })
       }
-      const key = decodeURIComponent(url.pathname.slice(BASEMAP_PREFIX.length))
+      const key = 'basemap.pmtiles'
       let object: R2ObjectBody | null = null
       try {
         object = await env.BASEMAP.get(key, { range: request.headers })
@@ -45,6 +57,9 @@ export default {
       const headers = new Headers()
       object.writeHttpMetadata(headers)
       headers.set('etag', object.httpEtag)
+      headers.set('x-content-type-options', 'nosniff')
+      headers.set('strict-transport-security', 'max-age=604800')
+      headers.set('cross-origin-resource-policy', 'same-origin')
       headers.set('accept-ranges', 'bytes')
       headers.set('cache-control', 'no-store')
       let status: number = 200
@@ -71,7 +86,7 @@ export default {
           headers.set('content-range', `bytes ${offset}-${endInclusive}/${object.size}`)
         }
       }
-      return new Response(object.body, { status, headers })
+      return new Response(request.method === 'HEAD' ? null : object.body, { status, headers })
     }
 
     // Everything else (including misses) falls through to the asset lane,

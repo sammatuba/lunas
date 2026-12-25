@@ -42,10 +42,8 @@ const LEVEL_GUIDANCE = [
   },
 ] as const
 
-// The landing is fully static (Amendment 4): the shell — hero, counts from
-// the loader, guidance — is prerendered at build time; the browser fetches
-// the queryable data artifacts (see FacilityDiscovery). Region deep links
-// resolve client-side.
+// The landing embeds aggregate counts at build time. Region links and
+// searches resolve in the browser through the bounded directory endpoint.
 
 const disclosureTriggerClass =
   'group inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2'
@@ -60,12 +58,6 @@ export default async function LandingPage() {
 
   return (
     <main className="pb-24">
-      {/* Head start for the registry fetch: the browser pulls the artifact at
-          HTML-parse time instead of after hydration. Low priority so it never
-          competes with the critical path — and note React 19 replays this
-          preload when other pages prefetch the home route, which is what
-          makes the logo hand-off back to discovery instant. */}
-      <link as="fetch" fetchPriority="low" href="/data/summary.json" rel="preload" />
       <JsonLd data={buildWebsiteJsonLd(siteUrl())} />
 
       <section className="border-b border-border/60 bg-primary/5 dark:bg-primary/10">
@@ -79,10 +71,9 @@ export default async function LandingPage() {
               Find the right health facility, anywhere in the Philippines
             </h1>
             <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
-              Every hospital in the Department of Health&rsquo;s official registry, plus facilities
-              on PhilHealth&rsquo;s lists for {FACILITY_CATEGORIES.length} program categories
-              &mdash; dialysis, animal bite treatment, TB-DOTS, maternity care, and more. Search by
-              name, browse by what you need, or rank the nearest to you.
+              Search hospitals and clinics listed by the Department of Health and PhilHealth. Browse{' '}
+              {FACILITY_CATEGORIES.length} categories, including dialysis, animal bite treatment,
+              TB-DOTS and maternity care. Sort facilities with map locations by distance.
             </p>
 
             {hasRegistry ? (
@@ -135,8 +126,8 @@ export default async function LandingPage() {
               <p className="flex items-start gap-1.5 px-2 text-sm text-muted-foreground">
                 <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
                 <span>
-                  No accounts, no booking, no personal data &mdash; your location, when you share
-                  it, is used only inside your browser and never sent to this site.{' '}
+                  Search without an account. Lunas receives your search words and filters. Your
+                  browser ranks nearby facilities without sending your GPS coordinates.{' '}
                   <a className="underline underline-offset-4" href="/about">
                     Where our data comes from
                   </a>
@@ -209,7 +200,7 @@ export function generateMetadata(): Metadata {
     // landing page's own brand title.
     title: { absolute: 'Lunas' },
     description:
-      'Lunas — search and explore every hospital in the official DOH registry plus PhilHealth-listed facilities across dialysis, animal bite treatment, TB-DOTS, maternity care, and more — on an interactive map or ranked by distance from you.',
+      'Search Philippine hospitals and clinics listed by DOH and PhilHealth. Find dialysis, animal bite treatment, TB-DOTS and maternity care by name or location.',
     alternates: {
       canonical: '/',
     },

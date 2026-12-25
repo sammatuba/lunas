@@ -2,11 +2,9 @@
  *
  * Strategy summary:
  *  - Precache the app shell (/ /about /offline.html /manifest.webmanifest).
- *  - Cache-first for immutable/static assets and data artifacts: hashed
- *    /_next/static bundles, the MapLibre worker, PWA install icons, and the
- *    versioned search index (/data/facilities-index.json?v=…).
- *  - Stale-while-revalidate for the other data files so a fresh registry shows
- *    up on the visit after it publishes.
+ *  - Cache-first for hashed /_next/static bundles, the MapLibre worker and icons.
+ *  - Stale-while-revalidate only for the aggregate summary. Directory requests
+ *    always go to the network. Activation removes previous registry caches.
  *  - Network-first for navigations, offline.html as the last resort.
  *
  * INVARIANT (repository safety rules): PMTiles byte ranges and ALL 206
@@ -15,7 +13,7 @@
  * them — and range requests are always handed to the network untouched.
  */
 
-const VERSION = 'lunas-static-v2'
+const VERSION = 'lunas-static-v3'
 const SHELL_CACHE = `${VERSION}-shell`
 const ASSET_CACHE = `${VERSION}-assets`
 const DATA_CACHE = `${VERSION}-data`
@@ -23,7 +21,7 @@ const DATA_CACHE = `${VERSION}-data`
 const PRECACHE_URLS = ['/', '/about', '/offline', '/manifest.webmanifest']
 
 const ASSET_PREFIXES = ['/_next/static/', '/maplibre/', '/media/', '/icons/']
-const DATA_PREFIXES = ['/data/']
+const DATA_PATHS = new Set(['/data/summary.json'])
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -63,7 +61,7 @@ function isAsset(url) {
 }
 
 function isDataArtifact(url) {
-  return DATA_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))
+  return DATA_PATHS.has(url.pathname)
 }
 
 self.addEventListener('fetch', (event) => {
@@ -95,14 +93,9 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  if (isDataArtifact(url) && url.searchParams.has('v')) {
-    event.respondWith(cacheFirstVersioned(request, url))
-    return
-  }
-
   if (isDataArtifact(url)) {
     // Stale-while-revalidate: instant paint from cache, fresh copy for next
-    // visit. The parquet is fetched whole (no ranges) so this is safe.
+    // visit.
     event.respondWith(staleWhileRevalidate(request, DATA_CACHE))
     return
   }
@@ -119,24 +112,8 @@ async function cacheFirst(request, cacheName) {
     return hit
   }
   const response = await fetch(request)
-  if (response.ok) {
+  if (response.ok && response.status !== 206) {
     cache.put(request, response.clone()).catch(() => {})
-  }
-  return response
-}
-
-// The version in the URL names the content, so a cached copy is never stale.
-// Storing a new version drops the earlier ones.
-async function cacheFirstVersioned(request, url) {
-  const response = await cacheFirst(request, DATA_CACHE)
-  if (response.ok) {
-    const cache = await caches.open(DATA_CACHE)
-    for (const stored of await cache.keys()) {
-      const other = new URL(stored.url)
-      if (other.pathname === url.pathname && other.search !== url.search) {
-        await cache.delete(stored)
-      }
-    }
   }
   return response
 }
@@ -146,7 +123,7 @@ async function staleWhileRevalidate(request, cacheName) {
   const hit = await cache.match(request)
   const network = fetch(request)
     .then((response) => {
-      if (response.ok) {
+      if (response.ok && response.status !== 206) {
         cache.put(request, response.clone()).catch(() => {})
       }
       return response
@@ -170,7 +147,7 @@ async function staleWhileRevalidate(request, cacheName) {
 async function networkFirstNavigation(request) {
   try {
     const response = await fetch(request)
-    if (response.ok) {
+    if (response.ok && response.status !== 206) {
       const cache = await caches.open(SHELL_CACHE)
       cache.put(request, response.clone()).catch(() => {})
     }

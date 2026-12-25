@@ -3,6 +3,9 @@
   "name": "lunas-mcp",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  "ratelimits": [
+    { "name": "MCP_LIMIT", "namespace_id": "36802", "simple": { "limit": 120, "period": 60 } }
+  ],
   "routes": [
     {
       "pattern": "lunas.sammatuba.com/mcp",

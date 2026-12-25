@@ -8,7 +8,7 @@ Every record mirrors official Philippine **DOH National Health Facility Registry
 
 | Surface | Path | Production URL | Stack |
 |---|---|---|---|
-| Web Directory & PWA | `apps/web` | `https://lunas.sammatuba.com` | Next.js static export, in-browser search index, MapLibre + Protomaps PMTiles, Cloudflare Workers Static Assets + R2 |
+| Web Directory & PWA | `apps/web` | `https://lunas.sammatuba.com` | Next.js static export, bounded Worker search with on-device distance ranking, MapLibre + Protomaps PMTiles, Cloudflare Workers Static Assets + R2 |
 | Remote MCP Server | `apps/mcp` | `https://lunas.sammatuba.com/mcp` | Streamable HTTP JSON-RPC 2.0 on Cloudflare Workers + D1 |
 | Dynamic OG Cards | `apps/og` | `https://lunas.sammatuba.com/og/facilities/{id}` | `resvg-wasm` + Cloudflare Workers + D1 |
 | Discovery & AEO | `apps/web/public` & `postbuild` | `/llms.txt`, `/llms-full.txt`, `/.well-known/mcp/server-card.json`, `/sitemap.xml` | Static build artifacts from verified registry manifests |
@@ -37,3 +37,8 @@ mise run verify         # full production build + Playwright e2e + Lighthouse bu
 ```
 
 Made by [Sam Matuba](https://sammatuba.com).
+
+## Credit and reuse
+
+Links, reviews and short credited quotes are welcome. Please [ask before reusing](LICENSE)
+original code, design assets or publications. Earlier MIT copies retain their permissions.

@@ -1,7 +1,7 @@
 // Static file server for the exported site (e2e, verify, and local prod
 // preview). Serves out/ with the behaviors the site depends on that a bare
 // `npx serve` does not guarantee:
-//   1. HTTP Range support (PMTiles basemap and Parquet artifacts are read
+//   1. HTTP Range support (PMTiles map tiles are read
 //      with byte-range requests; PMTiles/206 responses bypass service-worker
 //      caches by repository invariant, so the origin must handle them).
 //   2. Pretty URLs: /facilities/X resolves facilities/X.html, /about
@@ -9,14 +9,34 @@
 //   3. gzip for text assets — production (Cloudflare) serves compressed
 //      responses, and the perf budgets must measure production-like
 //      transfer, not inflated raw bytes (L-024 lesson: audit what ships).
-// No dependencies. Usage: node scripts/static-server.mjs <dir> [port]
+//   4. Apply the same browser policies as the exported _headers file.
+// Usage: node scripts/static-server.mjs <dir> [port]
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { directoryRequest } from './directory-request.mjs'
 
 const root = path.resolve(process.argv[2] ?? 'out')
 const port = Number.parseInt(process.argv[3] ?? '3003', 10)
+
+// The export uses exact paths and trailing wildcard rules only. Read them
+// once per server start so browser tests cover the actual production policy.
+const policies = readFileSync(path.join(root, '_headers'), 'utf8')
+  .trim()
+  .split(/\r?\n\s*\r?\n/)
+  .map((block) => {
+    const [route, ...lines] = block.split(/\r?\n/)
+    return {
+      route,
+      fields: lines.map((line) => {
+        if (line.trim().startsWith('! ')) return [line.trim().slice(2), null]
+        const i = line.indexOf(':')
+        if (i < 1) throw new Error('Invalid header: ' + line)
+        return [line.slice(0, i).trim(), line.slice(i + 1).trim()]
+      }),
+    }
+  })
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -36,7 +56,6 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
   '.pmtiles': 'application/octet-stream',
-  '.parquet': 'application/octet-stream',
   '.wasm': 'application/wasm',
 }
 
@@ -44,7 +63,7 @@ function resolveFile(urlPath) {
   const decoded = decodeURIComponent(urlPath.split('?')[0])
   const safe = path.normalize(decoded).replace(/^(\.\.[/\\])+/, '')
   const base = path.join(root, safe)
-  if (!base.startsWith(root)) return null
+  if (base !== root && !base.startsWith(root + path.sep)) return null
   if (existsSync(base) && statSync(base).isFile()) return base
   // Pretty URL: /about → about.html, /facilities/X → facilities/X.html
   const htmlPath = `${base}.html`
@@ -71,7 +90,25 @@ const COMPRESSIBLE = new Set([
 const gzipCache = new Map()
 
 const server = http.createServer((req, res) => {
-  const file = resolveFile(req.url ?? '/')
+  if (directoryRequest(req, res)) return
+  const url = req.url ?? '/'
+  const pathname = url.split('?')[0]
+  for (const { route, fields } of policies) {
+    if (route.endsWith('*') ? pathname.startsWith(route.slice(0, -1)) : pathname === route) {
+      for (const [key, value] of fields) {
+        if (value === null) res.removeHeader(key)
+        else res.setHeader(key, value)
+      }
+    }
+  }
+  let file
+  try {
+    file = resolveFile(url)
+  } catch {
+    res.writeHead(400)
+    res.end()
+    return
+  }
   if (!file) {
     const notFound = path.join(root, '404.html')
     if (existsSync(notFound)) {
@@ -134,7 +171,7 @@ const server = http.createServer((req, res) => {
       'content-type': type,
       'content-encoding': 'gzip',
       'content-length': body.byteLength,
-      'cache-control': 'no-store',
+      'cache-control': res.getHeader('cache-control') ?? 'no-store',
     })
     res.end(body)
     return

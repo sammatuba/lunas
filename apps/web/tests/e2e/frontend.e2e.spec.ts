@@ -6,8 +6,7 @@ import { categorySlugsOf } from '../../src/utilities/categories'
 
 /**
  * Static-lane acceptance (intent Amendment 4): the site is a prerendered PWA
- * whose data plane is the committed client artifacts (summary.json,
- * featured.json, facilities-index.json) searched in the browser.
+ * with bounded Worker queries and browser-local distance ranking.
  * Expectations derive from the deployed artifacts — never literals — so the
  * suite stays honest across data refreshes.
  */
@@ -52,10 +51,15 @@ const facilities = JSON.parse(
   phone: string | null
   latitude: number | null
   longitude: number | null
+  sourceId: string
   sourceUrl: string
   accreditationExpiries: string | null
-  secondaryRecord: { facilityId: string; bedCapacity: number | null } | null
+  secondaryRecord: { facilityId: string; bedCapacity: number | null; sourceId: string } | null
 }>
+
+const { sourceReceipt } = JSON.parse(
+  readFileSync(path.join(ARTIFACTS_DIR, 'manifest.json'), 'utf8'),
+) as { sourceReceipt: Record<string, { retrievedAt: string }> }
 
 const PROFILES_PATH = path.join(ARTIFACTS_DIR, 'facility-profiles.json')
 const profileIds = (
@@ -102,32 +106,34 @@ function haversineKmForTest(latA: number, lonA: number, latB: number, lonB: numb
 const complete = pickFullyRecordedFacility()
 
 test.describe('static data plane', () => {
-  test('serves the client artifacts: summary, featured pool, search index and parquet', async ({
-    page,
-  }) => {
+  test('serves counts and eight cards without a raw dataset', async ({ page }) => {
     const summaryResponse = await page.request.get(`${BASE_URL}/data/summary.json`)
     expect(summaryResponse.status()).toBe(200)
     const summaryBody = (await summaryResponse.json()) as typeof summary
     expect(summaryBody.totals.facilities).toBe(TOTAL)
     expect(summaryBody.groups.length).toBe(summary.groups.length)
 
-    const featuredResponse = await page.request.get(`${BASE_URL}/data/featured.json`)
+    const featuredResponse = await page.request.post(`${BASE_URL}/api/directory`, {
+      data: { action: 'featured' },
+    })
     expect(featuredResponse.status()).toBe(200)
     const featuredBody = (await featuredResponse.json()) as typeof featured
-    expect(featuredBody.facilities.length).toBe(featured.facilities.length)
+    expect(featuredBody.facilities).toHaveLength(8)
+    expect(featuredBody.facilities[0]).not.toHaveProperty('score')
     // The pool is coordinate-complete (the featured cards show a map focus).
     for (const facility of featuredBody.facilities) {
       expect(facility.facilityId.length).toBeGreaterThan(0)
     }
 
-    const indexResponse = await page.request.get(`${BASE_URL}/data/facilities-index.json`)
-    expect(((await indexResponse.json()) as { count: number }).count).toBe(TOTAL)
-
-    // The dataset download carries the real parquet magic bytes.
-    const parquetResponse = await page.request.get(`${BASE_URL}/data/facilities.parquet`)
-    expect(parquetResponse.status()).toBe(200)
-    const head = await parquetResponse.body()
-    expect(head.subarray(0, 4).toString('ascii')).toBe('PAR1')
+    for (const file of [
+      'facilities.parquet',
+      'facilities-index.json',
+      'facilities.json',
+      'featured.json',
+    ]) {
+      const response = await page.request.get(`${BASE_URL}/data/${file}`)
+      expect(response.status()).toBe(404)
+    }
   })
 
   test('sitemaps and robots index the whole registry', async ({ page }) => {
@@ -182,6 +188,8 @@ test.describe('landing', () => {
 
     // Category browser chips carry the DISTINCT per-group counts.
     const categoryBrowser = page.getByRole('group', { name: 'Browse by category' })
+    await page.evaluate(() => document.fonts.ready)
+    expect(await categoryBrowser.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await expect(
       categoryBrowser.getByRole('button', {
         name: new RegExp(`^All facilities\\s*${enPH(TOTAL)}$`),
@@ -193,10 +201,20 @@ test.describe('landing', () => {
       }),
     ).toBeVisible()
 
-    // Featured pool (client-fetched from featured.json) renders cards.
+    // The daily selection renders cards.
     await expect(page.getByRole('heading', { name: 'Featured facilities' })).toBeVisible({
       timeout: 15_000,
     })
+    const cards = page.getByRole('region', { name: 'Featured facilities' }).getByRole('article')
+    await expect(cards).toHaveCount(8)
+    expect(
+      await cards.evaluateAll((items) =>
+        items.every((card) => {
+          const tile = card.querySelector('figure, div[aria-hidden="true"]')
+          return tile && tile.clientWidth >= 44 && card.scrollWidth <= card.clientWidth
+        }),
+      ),
+    ).toBe(true)
 
     // Default status line is honest about map coverage.
     await expect(
@@ -243,7 +261,46 @@ test.describe('landing', () => {
   })
 })
 
-test.describe('discovery (in-browser search)', () => {
+test.describe('discovery (paged search)', () => {
+  test('pane controls follow the search form and clusters show counts after a query', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    await page.goto(BASE_URL)
+    const toggle = page.getByRole('group', { name: 'Switch between list and map' })
+    const mobile = (page.viewportSize()?.width ?? 0) < 1024
+    if (mobile) {
+      const location = page.getByRole('button', { name: 'Nearest facilities to me' })
+      await expect(location).toBeVisible()
+      await expect(toggle).toBeVisible()
+      const status = page.locator('section[aria-label="Facility discovery"] > p[aria-live]')
+      const bottom = await status.evaluate((node) => node.getBoundingClientRect().bottom)
+      expect(
+        await toggle.evaluate((node) => node.getBoundingClientRect().top),
+      ).toBeGreaterThanOrEqual(bottom)
+      await location.click({ trial: true })
+    } else {
+      await expect(toggle).toBeHidden()
+    }
+    const search = page.getByLabel('Search by name, city, or province')
+    await search.focus()
+    await expect(search).toHaveCSS('outline-width', '2px')
+    await expect(search).toHaveCSS('outline-style', 'solid')
+    await search.fill('hospital')
+    await search.blur()
+    await expect(page.getByRole('region', { name: 'Facility list' }).locator('li')).toHaveCount(24)
+    if (mobile) await toggle.getByRole('button', { name: 'Map' }).click()
+    const map = page.getByRole('region', { name: 'Facility map' })
+    await expect(map.getByText('Map loaded.', { exact: true })).toBeAttached({ timeout: 60_000 })
+    const label = map.locator('[data-cluster-count]').first()
+    await expect(label).toBeVisible()
+    expect(Number(await label.textContent())).toBeGreaterThan(1)
+    if (mobile) {
+      await toggle.getByRole('button', { name: 'List' }).click()
+      await expect(map).toBeHidden()
+    }
+  })
+
   test('typing returns live results and suggestions', async ({ page }) => {
     test.setTimeout(180_000)
     await page.goto(BASE_URL)
@@ -259,7 +316,7 @@ test.describe('discovery (in-browser search)', () => {
     // Results list renders the first window of cards.
     const list = page.getByRole('region', { name: 'Facility list' })
     await expect(list.locator('li').first()).toBeVisible({ timeout: 60_000 })
-    await expect(discovery.getByText(/Showing \d[\d,]* of [\d,]+ facilities\./)).toBeVisible()
+    await expect(discovery.getByText(/Matches \d[\d,]* of [\d,]+ facilities\./)).toBeVisible()
 
     // Desktop: the clustered map renders over the local PMTiles basemap.
     const viewport = page.viewportSize()
@@ -278,16 +335,21 @@ test.describe('discovery (in-browser search)', () => {
       .getByRole('button', { name: new RegExp(`^${EMERGENCY.label}`) })
       .click()
 
-    // The showing line equals the summary's distinct group count — the chip
+    // The match count equals the summary's distinct group count — the chip
     // count and the result count can never disagree.
     await expect(
       page.getByText(
-        new RegExp(`Showing ${enPH(EMERGENCY.count)} of ${enPH(TOTAL)} facilities\\.`),
+        new RegExp(`Matches ${enPH(EMERGENCY.count)} of ${enPH(TOTAL)} facilities\\.`),
       ),
     ).toBeVisible({ timeout: 120_000 })
 
     const list = page.getByRole('region', { name: 'Facility list' })
     await expect(list.locator('li')).toHaveCount(24)
+
+    const firstCard = await list.locator('li').first().textContent()
+    await list.getByRole('button', { name: /Show 24 more/i }).click()
+    await expect(list.locator('li')).toHaveCount(48)
+    await expect(list.locator('li').first()).toHaveText(firstCard!)
 
     // The group expands its specific categories.
     await expect(
@@ -295,6 +357,66 @@ test.describe('discovery (in-browser search)', () => {
         .getByRole('group', { name: new RegExp(`${EMERGENCY.label} categories`) })
         .getByRole('button', { name: /^Animal bite/ }),
     ).toBeVisible()
+  })
+
+  test('a failed page keeps earlier matches and retries the same window once', async ({ page }) => {
+    let failed = false
+    const offsets: number[] = []
+    await page.route('**/api/directory', (route) => {
+      const request = route.request().postDataJSON() as { action: string; offset?: number }
+      if (request.action === 'search' && request.offset !== undefined) {
+        offsets.push(request.offset)
+        if (!failed && request.offset === 24) {
+          failed = true
+          return route.fulfill({ status: 503 })
+        }
+      }
+      return route.continue()
+    })
+    const response = await page.goto(BASE_URL)
+    expect(response?.headers()['content-security-policy']).toContain("frame-ancestors 'self'")
+    await page
+      .getByRole('group', { name: 'Browse by category' })
+      .getByRole('button', { name: new RegExp(`^${EMERGENCY.label}`) })
+      .click()
+    const list = page.getByRole('region', { name: 'Facility list' })
+    const links = list.locator('a[href^="/facilities/"]')
+    const hrefs = () => links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))
+    await expect(links).toHaveCount(24)
+    const firstPage = await hrefs()
+    const more = list.getByRole('button', { name: /Show 24 more/i })
+    await more.click()
+    const retry = list.getByRole('button', { name: 'Try again' })
+    await expect(retry).toBeVisible()
+    expect(await hrefs()).toEqual(firstPage)
+    await retry.click()
+    for (const count of [48, 72, 96, 120]) {
+      if (count > 48) await more.click()
+      await expect(links).toHaveCount(count)
+      const loaded = await hrefs()
+      expect(loaded.slice(0, 24)).toEqual(firstPage)
+      expect(new Set(loaded).size).toBe(count)
+      await expect(page.getByText(`${count} loaded.`, { exact: false })).toBeVisible()
+      const ids = new Set(loaded)
+      const mapped = facilities.filter(
+        (item) =>
+          ids.has(`/facilities/${encodeURIComponent(item.facilityId)}`) &&
+          item.latitude !== null &&
+          item.longitude !== null,
+      )
+      await expect(
+        page.getByRole('region', { name: 'Facility map', includeHidden: true }),
+      ).toContainText(`The map shows ${mapped.length} from the loaded results.`)
+    }
+    expect(offsets).toEqual([0, 24, 24, 48, 72, 96])
+    await expect(more).toHaveCount(0)
+    await expect(list.getByText(/Narrow your search/)).toBeVisible()
+    await page
+      .getByRole('group', { name: new RegExp(`${EMERGENCY.label} categories`) })
+      .getByRole('button', { name: /^Animal bite/ })
+      .click()
+    await expect(links).toHaveCount(24)
+    expect(offsets.at(-1)).toBe(0)
   })
 
   test('a region hub links to a map filtered to the same facility count', async ({ page }) => {
@@ -313,9 +435,9 @@ test.describe('discovery (in-browser search)', () => {
     await page.getByRole('link', { name: /explore calabarzon on map/i }).click()
     await expect(page.getByLabel('Region', { exact: true })).toHaveValue('calabarzon')
     await expect(
-      page.getByText(new RegExp(`Showing ${enPH(count)} of ${enPH(TOTAL)} facilities\\.`)),
+      page.getByText(new RegExp(`Matches ${enPH(count)} of ${enPH(TOTAL)} facilities\\.`)),
     ).toBeVisible({ timeout: 120_000 })
-    // The map gets every match with coordinates, not only the loaded cards.
+    // Give the complete coverage count while sending only the loaded cards.
     const map = page.getByRole('region', { name: 'Facility map', includeHidden: true })
     await expect(map).toContainText(`${enPH(mapped)} of ${enPH(count)} matching facilities`)
   })
@@ -356,7 +478,7 @@ test.describe('discovery (in-browser search)', () => {
 
       const coordinateLeak: string[] = []
       page.on('request', (request) => {
-        const url = request.url()
+        const url = request.url() + (request.postData() ?? '')
         if (url.includes(String(ORIGIN.latitude)) || url.includes(String(ORIGIN.longitude))) {
           coordinateLeak.push(url)
         }
@@ -392,6 +514,16 @@ test.describe('discovery (in-browser search)', () => {
       await expect(list.locator('li').first()).toContainText(expected[0]!.facility.name)
       await expect(list.locator('li').first()).toContainText('away')
 
+      const first = list.locator('li').first()
+      await expect(first.getByRole('link', { name: 'Navigate' })).toHaveAttribute(
+        'href',
+        expect.not.stringContaining('origin='),
+      )
+      await first.getByRole('button', { name: 'More actions' }).click()
+      await expect(page.getByRole('menuitem', { name: 'Commute' })).toHaveAttribute(
+        'href',
+        expect.not.stringContaining('origin='),
+      )
       expect(coordinateLeak).toHaveLength(0)
     })
 
@@ -444,7 +576,7 @@ test.describe('animal bite center discovery (ported abc coverage)', () => {
     expect(biteCenters.length).toBe(biteCategoryCount)
     await expect(
       page.getByText(
-        new RegExp(`Showing ${enPH(biteCategoryCount)} of ${enPH(TOTAL)} facilities\\.`),
+        new RegExp(`Matches ${enPH(biteCategoryCount)} of ${enPH(TOTAL)} facilities\\.`),
       ),
     ).toBeVisible({ timeout: 120_000 })
 
@@ -468,7 +600,7 @@ test.describe('animal bite center discovery (ported abc coverage)', () => {
     await ownership.selectOption('Government')
     await expect(
       page.getByText(
-        new RegExp(`Showing ${enPH(ownershipCount('Government'))} of ${enPH(TOTAL)} facilities\\.`),
+        new RegExp(`Matches ${enPH(ownershipCount('Government'))} of ${enPH(TOTAL)} facilities\\.`),
       ),
     ).toBeVisible({ timeout: 60_000 })
     const list = page.getByRole('region', { name: 'Facility list' })
@@ -477,7 +609,7 @@ test.describe('animal bite center discovery (ported abc coverage)', () => {
     await ownership.selectOption('Private')
     await expect(
       page.getByText(
-        new RegExp(`Showing ${enPH(ownershipCount('Private'))} of ${enPH(TOTAL)} facilities\\.`),
+        new RegExp(`Matches ${enPH(ownershipCount('Private'))} of ${enPH(TOTAL)} facilities\\.`),
       ),
     ).toBeVisible({ timeout: 60_000 })
 
@@ -490,7 +622,7 @@ test.describe('animal bite center discovery (ported abc coverage)', () => {
     await ownership.selectOption('~unrecorded')
     await expect(
       page.getByText(
-        new RegExp(`Showing ${enPH(unrecordedCount)} of ${enPH(TOTAL)} facilities\\.`),
+        new RegExp(`Matches ${enPH(unrecordedCount)} of ${enPH(TOTAL)} facilities\\.`),
       ),
     ).toBeVisible({ timeout: 60_000 })
   })
@@ -536,7 +668,7 @@ test.describe('animal bite center discovery (ported abc coverage)', () => {
 
     const coordinateLeak: string[] = []
     page.on('request', (request) => {
-      const url = request.url()
+      const url = request.url() + (request.postData() ?? '')
       if (url.includes(String(ORIGIN.latitude)) || url.includes(String(ORIGIN.longitude))) {
         coordinateLeak.push(url)
       }
@@ -631,6 +763,16 @@ test.describe('facility detail pages (prerendered)', () => {
     await expect(record.getByRole('heading', { name: 'PhilHealth accreditation' })).toBeVisible()
     await expect(record.getByRole('link', { name: 'DOH source' })).toBeVisible()
     await expect(record.getByRole('link', { name: 'PhilHealth source' })).toBeVisible()
+    const captures = record.locator('time[datetime]')
+    await expect(captures).toHaveCount(2)
+    await expect(captures.nth(0)).toHaveAttribute(
+      'datetime',
+      sourceReceipt[merged!.sourceId]!.retrievedAt,
+    )
+    await expect(captures.nth(1)).toHaveAttribute(
+      'datetime',
+      sourceReceipt[secondaryRecord!.sourceId]!.retrievedAt,
+    )
 
     const retired = await page.request.get(`${BASE_URL}/facilities/${secondaryRecord!.facilityId}`)
     expect(retired.status()).toBe(404)
@@ -666,6 +808,10 @@ test.describe('facility detail pages (prerendered)', () => {
       expect.stringContaining('google.com/maps/search'),
     )
     await expect(page.getByRole('link', { name: 'Navigate (driving)' })).toHaveCount(0)
+    await expect(page.getByText(/Basemap © Protomaps/)).toHaveCount(0)
+    await expect(
+      page.getByRole('region', { name: 'Registry record' }).locator('time[datetime]').first(),
+    ).toHaveAttribute('datetime', sourceReceipt[unmapped!.sourceId]!.retrievedAt)
   })
 
   test('navigation hand-offs carry the recorded destination', async ({ page }) => {
@@ -703,9 +849,38 @@ test.describe('basemap byte-range lane', () => {
 })
 
 test.describe('provenance and privacy', () => {
+  test('browsers enforce separate content policy directives on map and detail pages', async ({
+    page,
+  }) => {
+    const errors: string[] = []
+    page.on('console', (message) => {
+      if (/content.security.policy/i.test(message.text())) errors.push(message.text())
+    })
+    for (const route of ['/', '/about', `/facilities/${encodeURIComponent(complete.facilityId)}`]) {
+      const response = await page.goto(`${BASE_URL}${route}`)
+      const header = response?.headers()['content-security-policy']
+      const directives = header?.split(';').map((value) => value.trim())
+      expect(directives).toContain("script-src-attr 'none'")
+      expect(directives).toContain("worker-src 'self' blob:")
+      for (const name of ['script-src', 'style-src', 'img-src', 'font-src', 'connect-src']) {
+        expect(directives?.filter((value) => value.startsWith(`${name} `))).toHaveLength(1)
+      }
+      if (route === '/') expect(header).toContain('https://maps.googleapis.com')
+      else expect(header).not.toContain('googleapis.com')
+    }
+    expect(errors).toEqual([])
+  })
+
   test('the about page renders provenance from the manifest', async ({ page }) => {
     await page.goto(`${BASE_URL}/about`)
+    const license = await page.request.get(`${BASE_URL}/LICENSE.txt`)
+    expect(await license.text()).toContain('Lunas | Copyright and permissions')
     await expect(page.getByRole('heading', { name: /where our data comes from/i })).toBeVisible()
+    for (const route of ['/', '/about', '/manifest.webmanifest', '/llms.txt', '/llms-full.txt']) {
+      const response = await page.request.get(`${BASE_URL}${route}`)
+      expect(response.ok(), route).toBe(true)
+      expect(await response.text(), route).not.toMatch(/every hospital|Public domain - DOH NHFR/i)
+    }
     for (const sourceId of [
       'nhfr-hospital',
       'nhfr-abtc',

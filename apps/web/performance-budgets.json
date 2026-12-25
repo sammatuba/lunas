@@ -1,5 +1,5 @@
 {
-  "note": "Transfer budgets in bytes per route and resource type, set by `mise run perf:ratchet` from the latest perf:audit run: ceil(median transferSize * 1.10 / 1024) * 1024. Existing lower values are never raised automatically. The audit origin (scripts/static-server.mjs) serves the export with gzip, matching the compressed transfer in production. Documents are hand-baselined from cold visits (PERF_RATCHET_SKIP_TYPES=document). The \"/\" total includes the search index (about 0.6 MB), which the page fetches at idle. Its script and total are hand-set for a run in which the map bundle also loads (446 KB of script); some audit runs end before the browser goes idle and starts the map.",
+  "note": "Transfer budgets in bytes per route and resource type, set by `mise run perf:ratchet` from the latest perf:audit run: ceil(median transferSize * 1.10 / 1024) * 1024. Existing lower values are never raised automatically. The audit origin (scripts/static-server.mjs) serves the export with gzip, matching the compressed transfer in production. Documents are hand-baselined from cold visits (PERF_RATCHET_SKIP_TYPES=document). The landing page fetches bounded result pages and ranks distances in the browser. The total includes the map bundle when it loads during the audit.",
   "routes": {
     "/": {
       "document": 15360,

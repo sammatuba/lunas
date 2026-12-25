@@ -39,11 +39,22 @@ async function renderCard(name: string, subtitle: string): Promise<Uint8Array> {
 
 export default {
   async fetch(request, env): Promise<Response> {
+    const headers = {
+      'x-content-type-options': 'nosniff',
+      'strict-transport-security': 'max-age=604800',
+      'referrer-policy': 'no-referrer',
+      'cross-origin-resource-policy': 'cross-origin',
+      'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(null, { status: 405, headers: { ...headers, allow: 'GET, HEAD' } })
+    }
     const url = new URL(request.url)
     const match = /^\/og\/facilities\/(.+)$/.exec(url.pathname)
-    if (!match) {
+    if (!match || match[1].length > 256) {
       return new Response('Not found — OG cards live at /og/facilities/{facilityId}', {
         status: 404,
+        headers,
       })
     }
     // Scraper-supplied URLs can carry malformed percent-escapes; a decode
@@ -52,7 +63,7 @@ export default {
     try {
       facilityId = decodeURIComponent(match[1])
     } catch {
-      return new Response('Facility not found', { status: 404 })
+      return new Response('Facility not found', { status: 404, headers })
     }
     const facility = await env.REGISTRY.prepare(
       'SELECT name, facilityType, cityMunicipality, province FROM facilities WHERE facilityId = ?',
@@ -60,13 +71,14 @@ export default {
       .bind(facilityId)
       .first<{ name: string; facilityType: string; cityMunicipality: string; province: string }>()
     if (!facility) {
-      return new Response('Facility not found', { status: 404 })
+      return new Response('Facility not found', { status: 404, headers })
     }
     const location = [facility.cityMunicipality, facility.province].filter(Boolean).join(', ')
     const subtitle = [facility.facilityType, location].filter(Boolean).join(' · ')
-    const png = await renderCard(facility.name, subtitle)
+    const png = request.method === 'HEAD' ? null : await renderCard(facility.name, subtitle)
     return new Response(png, {
       headers: {
+        ...headers,
         'content-type': 'image/png',
         'cache-control': 'public, max-age=86400',
       },

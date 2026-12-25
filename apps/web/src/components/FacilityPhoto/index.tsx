@@ -11,21 +11,6 @@ import React, { useEffect, useState } from 'react'
  * .env.example for key setup and the intent Amendment 4 for the policy.
  */
 
-const FALLBACK_GRADIENTS = [
-  'from-teal-500/70 to-cyan-600/70',
-  'from-emerald-500/70 to-teal-600/70',
-  'from-cyan-500/70 to-sky-600/70',
-  'from-teal-600/70 to-green-600/70',
-]
-
-function fallbackGradient(facilityId: string): string {
-  let hash = 0
-  for (const char of facilityId) {
-    hash = (hash * 31 + char.charCodeAt(0)) % 997
-  }
-  return FALLBACK_GRADIENTS[hash % FALLBACK_GRADIENTS.length]!
-}
-
 const photoCache = new Map<string, string | null>()
 
 let placesLoaderPromise: Promise<unknown> | null = null
@@ -133,17 +118,18 @@ export function FacilityPhoto({
 
   if (photoUrl) {
     return (
-      <figure className={`relative shrink-0 overflow-hidden ${className ?? ''}`}>
+      <figure className="flex w-12 shrink-0 flex-col gap-1">
         {/* eslint-disable-next-line @next/next/no-img-element -- remote Google
             media URL; next/image would need a remote pattern per request */}
         <img
           alt={name}
-          className="size-full object-cover"
+          className={`object-cover ${className ?? ''}`}
           loading="lazy"
+          onError={() => setPhotoUrl(null)}
           referrerPolicy="no-referrer-when-downgrade"
           src={photoUrl}
         />
-        <figcaption className="absolute bottom-0 right-0 rounded-tl bg-background/80 px-1 py-0.5 text-[9px] font-medium text-muted-foreground">
+        <figcaption className="text-center text-xs text-muted-foreground">
           Photo via Google
         </figcaption>
       </figure>
@@ -160,9 +146,9 @@ export function FacilityPhoto({
   return (
     <div
       aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center bg-gradient-to-br ${fallbackGradient(facilityId)} ${className ?? ''}`}
+      className={`flex shrink-0 items-center justify-center bg-primary/10 text-primary ${className ?? ''}`}
     >
-      <span className="text-xl font-semibold text-white/90">{initials || '+'}</span>
+      <span className="text-base font-semibold">{initials || '+'}</span>
     </div>
   )
 }

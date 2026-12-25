@@ -18,6 +18,7 @@ export const FacilitySchema = z
     longitude: z.number().min(116).max(127).nullable(),
     coordinatePrecision: z.enum(['exact', 'approximate', 'unknown']),
     phone: z.string().nullable(),
+    sourceId: IdentifierSchema.nullish(),
     sourceUpdatedAt: IsoInstantSchema.nullable(),
     sourceUrl: z.url(),
   })
@@ -40,6 +41,7 @@ export const SecondaryRecordSchema = z
     email: z.string().nullable(),
     serviceCapability: z.string().nullable(),
     bedCapacity: z.number().int().min(0).nullable(),
+    sourceId: IdentifierSchema.nullish(),
     sourceUpdatedAt: IsoInstantSchema.nullable(),
     sourceUrl: z.url(),
   })

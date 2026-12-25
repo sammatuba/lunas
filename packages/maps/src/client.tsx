@@ -159,10 +159,18 @@ function clusterCircleLayer(): CircleLayerSpecification {
     filter: ['has', 'point_count'],
     paint: {
       'circle-radius': ['step', ['get', 'point_count'], 15, 25, 21, 100, 27],
-      'circle-color': ['step', ['get', 'point_count'], '#128f8f', 25, '#0d6565', 100, '#0a4a4a'],
+      'circle-color': [
+        'step',
+        ['get', 'point_count'],
+        cssVar('--maps-cluster', '#1d4ed8'),
+        25,
+        cssVar('--maps-cluster-medium', '#1e40af'),
+        100,
+        cssVar('--maps-cluster-large', '#1e3a8a'),
+      ],
       'circle-stroke-color': '#ffffff',
       'circle-stroke-width': 2,
-      'circle-opacity': 0.92,
+      'circle-opacity': 1,
     },
   }
 }
@@ -175,11 +183,12 @@ interface ClusterLabel {
 
 function createClusterLabelElement(count: number): HTMLDivElement {
   const element = document.createElement('div')
+  element.dataset.clusterCount = String(count)
   element.textContent = count.toLocaleString('en-PH')
   element.setAttribute('aria-hidden', 'true')
   Object.assign(element.style, {
     color: '#ffffff',
-    font: '700 11px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    font: '700 12px/1 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
     pointerEvents: 'none',
     textAlign: 'center',
     textShadow: '0 1px 2px rgba(15, 23, 42, 0.35)',
@@ -221,10 +230,11 @@ function syncClusterLabels(map: MapLibreMap, markers: Map<number, Marker>): void
   }
   for (const [id, label] of wanted) {
     const existing = markers.get(id)
-    if (existing) {
+    if (existing && existing.getElement().dataset.clusterCount === String(label.count)) {
       existing.setLngLat(label.lngLat)
       continue
     }
+    existing?.remove()
     const marker = new Marker({
       element: createClusterLabelElement(label.count),
       anchor: 'center',
@@ -522,6 +532,7 @@ export function FacilityMap({
       }
     }
 
+    const clusterMarkers = clusterMarkersRef.current
     const map = new MapLibreMap({
       container,
       style: createLocalBasemapStyle(basemapUrl),
@@ -549,8 +560,20 @@ export function FacilityMap({
       })
       if (cluster) {
         map.addLayer(clusterCircleLayer())
-        map.on('moveend', () => {
-          syncClusterLabels(map, clusterMarkersRef.current)
+        // A new query can finish tiling after the camera has stopped. Read
+        // the rendered features on the next frame, once per batch of tiles.
+        let pending = false
+        const refreshLabels = () => {
+          if (pending) return
+          pending = true
+          map.once('render', () => {
+            pending = false
+            if (!cancelled) syncClusterLabels(map, clusterMarkers)
+          })
+        }
+        map.on('moveend', refreshLabels)
+        map.on('sourcedata', (event) => {
+          if (event.sourceId === FACILITIES_SOURCE_ID && event.isSourceLoaded) refreshLabels()
         })
         map.on('click', CLUSTERS_LAYER_ID, (event) => {
           const clusterFeature = event.features?.[0]
@@ -590,7 +613,7 @@ export function FacilityMap({
         map.setFilter(SELECTION_HALO_LAYER_ID, ['all', UNCLUSTERED_POINTS, NO_MATCH_FILTER])
         map.setFilter(HOVER_RING_LAYER_ID, ['all', UNCLUSTERED_POINTS, NO_MATCH_FILTER])
         map.setFilter(FACILITIES_LAYER_ID, UNCLUSTERED_POINTS)
-        syncClusterLabels(map, clusterMarkersRef.current)
+        syncClusterLabels(map, clusterMarkers)
       }
       map.addSource(USER_LOCATION_SOURCE_ID, {
         type: 'geojson',
@@ -665,12 +688,16 @@ export function FacilityMap({
       }
 
       loadedRef.current = true
-      if (!cancelled) {
-        // A facility-data failure must not be masked by the basemap finishing.
+      // 'load' covers the initial camera. The fit above can request another
+      // set of tiles. A pulsing pin keeps the map from ever going idle.
+      const firstView = () => {
+        if (cancelled || map.isMoving() || !map.areTilesLoaded()) return
+        map.off('render', firstView)
         setStatus((current) =>
           current.state === 'error' ? current : { state: 'loaded', message: null },
         )
       }
+      map.on('render', firstView)
     })
 
     return () => {
@@ -678,6 +705,7 @@ export function FacilityMap({
       stopPulse(pulseFrameRef)
       resizeObserver.disconnect()
       selectionMarkerRef.current = null
+      clusterMarkers.clear()
       map.remove()
       mapRef.current = null
     }

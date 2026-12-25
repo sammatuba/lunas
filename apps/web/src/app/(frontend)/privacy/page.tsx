@@ -21,7 +21,7 @@ export default function PrivacyPolicyPage() {
         <div className="container pb-8 pt-12">
           <div className="max-w-3xl">
             <h1 className="text-4xl font-semibold tracking-tight">Privacy Policy</h1>
-            <p className="mt-3 text-sm text-muted-foreground">Last updated: December 19, 2026</p>
+            <p className="mt-3 text-sm text-muted-foreground">Last updated: December 25, 2026</p>
           </div>
         </div>
       </section>
@@ -42,10 +42,15 @@ export default function PrivacyPolicyPage() {
             2. Web search &amp; browser geolocation
           </h2>
           <p>
-            On the Lunas website, facility search and distance ranking execute entirely inside your
-            browser over a static file it downloads once. When you optionally grant browser location
-            permission to rank nearby facilities, your coordinates remain strictly on your device
-            and are never transmitted to Lunas servers.
+            Search sends the words and filters you enter to Lunas to find matching facilities.
+            Please leave out names of patients and personal medical details. Lunas does not save
+            searches in a database. You need an internet connection for new searches.
+          </p>
+          <p>
+            If you turn on location, your browser ranks facilities by distance. Your GPS coordinates
+            stay on your device. Requests for groups of facilities and map tiles can indicate a
+            general area. Directions links give the map service the facility destination. The map
+            service may ask for your starting point.
           </p>
         </section>
 

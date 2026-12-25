@@ -4,7 +4,7 @@ import { Camera } from 'lucide-react'
 import React, { useEffect, useState } from 'react'
 import { FacilityCard } from '@/components/FacilityCard'
 import { FacilityPhoto } from '@/components/FacilityPhoto'
-import { dailyFeatured, type FeaturedFacility, fetchFeatured } from '@/utilities/discoveryData'
+import { type FeaturedFacility, fetchFeatured } from '@/utilities/discoveryData'
 
 /**
  * The landing's featured section (intent Amendment 4): a deterministic daily
@@ -20,7 +20,7 @@ export function FeaturedFacilities() {
     void fetchFeatured()
       .then((pool) => {
         if (!cancelled) {
-          setFeatured(dailyFeatured(pool.facilities))
+          setFeatured(pool.facilities)
         }
       })
       .catch(() => {
@@ -35,7 +35,7 @@ export function FeaturedFacilities() {
 
   return (
     <section aria-labelledby="featured-heading" className="mt-12">
-      <div className="mb-4 flex items-baseline justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-xl font-semibold" id="featured-heading">
           Featured facilities
         </h2>
@@ -65,7 +65,7 @@ export function FeaturedFacilities() {
                 photo={
                   <FacilityPhoto
                     cityMunicipality={facility.cityMunicipality}
-                    className="h-24 w-full sm:h-20 sm:w-auto sm:self-stretch"
+                    className="size-12 rounded-lg"
                     facilityId={facility.facilityId}
                     name={facility.name}
                   />
@@ -76,10 +76,12 @@ export function FeaturedFacilities() {
           ))}
         </ul>
       )}
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Camera aria-hidden="true" className="size-3.5" />
-        Photos, when shown, come from Google at run time and are never stored by this site.
-      </p>
+      {process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ? (
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Camera aria-hidden="true" className="size-3.5" />
+          Google supplies the photos when you open this page. Lunas saves no copies.
+        </p>
+      ) : null}
     </section>
   )
 }

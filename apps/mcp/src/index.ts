@@ -32,6 +32,7 @@ import {
 export interface Env {
   REGISTRY: D1Database
   SITE_URL?: string
+  MCP_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> }
 }
 
 const SUPPORTED_PROTOCOL_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18'])
@@ -39,6 +40,11 @@ const LATEST_PROTOCOL_VERSION = '2025-06-18'
 
 const CORS_HEADERS: Record<string, string> = {
   'access-control-allow-origin': '*',
+  'cache-control': 'no-store',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=604800',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   'access-control-allow-headers': 'content-type, accept, mcp-session-id, mcp-protocol-version',
   'access-control-allow-methods': 'POST, GET, OPTIONS',
   'access-control-expose-headers': 'mcp-session-id, mcp-protocol-version',
@@ -166,8 +172,8 @@ export const TOOLS = [
           description:
             'Recorded hospital level or service capability (e.g. "Level 1", "Level 2", "Level 3", "Infirmary")',
         },
-        limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
-        offset: { type: 'integer', minimum: 0, default: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 20, default: 10 },
+        offset: { type: 'integer', minimum: 0, maximum: 100, default: 0 },
       },
       additionalProperties: false,
     },
@@ -218,7 +224,7 @@ export const TOOLS = [
           type: 'string',
           enum: ['Government', 'Private'],
         },
-        limit: { type: 'integer', minimum: 1, maximum: 50, default: 10 },
+        limit: { type: 'integer', minimum: 1, maximum: 20, default: 10 },
       },
       required: ['latitude', 'longitude'],
       additionalProperties: false,
@@ -395,8 +401,11 @@ async function runTool(
       }
 
       const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
-      const limit = Math.min(Math.max(Number(args.limit ?? 10) || 10, 1), 50)
-      const offset = Math.max(Number(args.offset ?? 0) || 0, 0)
+      const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 10) || 10), 1), 20)
+      const offset = Number(args.offset ?? 0)
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 100) {
+        return toolResult(rpcId, { error: 'Narrow the search by category, name or place.' }, true)
+      }
 
       const [countResult, rowsResult] = await Promise.all([
         env.REGISTRY.prepare(`SELECT COUNT(*) AS total FROM facilities ${clause}`)
@@ -455,7 +464,7 @@ async function runTool(
         )
       }
       const radiusKm = Math.min(Math.max(Number(args.radiusKm ?? 25) || 25, 0.5), 200)
-      const limit = Math.min(Math.max(Number(args.limit ?? 10) || 10, 1), 50)
+      const limit = Math.min(Math.max(Math.floor(Number(args.limit ?? 10) || 10), 1), 20)
       const latDelta = radiusKm / 111
       const lngDelta = radiusKm / Math.max(111 * Math.cos((latitude * Math.PI) / 180), 1)
       const where: string[] = [
@@ -632,8 +641,8 @@ export async function handleRpc(env: Env, message: Record<string, unknown>): Pro
     case 'tools/call': {
       const name = typeof params?.name === 'string' ? params.name : ''
       const args = (params?.arguments as Record<string, unknown> | undefined) ?? {}
-      return runTool(env, id, name, args).catch((error: unknown) =>
-        toolResult(id, { error: error instanceof Error ? error.message : String(error) }, true),
+      return runTool(env, id, name, args).catch(() =>
+        toolResult(id, { error: 'Directory temporarily unavailable.' }, true),
       )
     }
     default:
@@ -689,14 +698,44 @@ export default {
       })
     }
 
+    if (env.MCP_LIMIT) {
+      const key = request.headers.get('cf-connecting-ip') ?? 'unknown'
+      if (!(await env.MCP_LIMIT.limit({ key })).success) {
+        return new Response(null, {
+          status: 429,
+          headers: { ...CORS_HEADERS, 'retry-after': '60' },
+        })
+      }
+    }
+    const reader = request.body?.getReader()
+    if (!reader) return jsonRpcError(null, -32700, 'Parse error')
     let payload: unknown
     try {
-      payload = await request.json()
+      const bytes = new Uint8Array(32768)
+      let size = 0
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (size + value.byteLength > bytes.length) {
+          await reader.cancel()
+          return new Response(null, { status: 413, headers: CORS_HEADERS })
+        }
+        bytes.set(value, size)
+        size += value.byteLength
+      }
+      payload = JSON.parse(
+        new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)),
+      )
     } catch {
       return jsonRpcError(null, -32700, 'Parse error')
+    } finally {
+      reader.releaseLock()
     }
 
     const messages = Array.isArray(payload) ? payload : [payload]
+    if (messages.length === 0 || messages.length > 4) {
+      return jsonRpcError(null, -32600, 'Send one to four requests at a time')
+    }
     const answers: Response[] = []
     let sawRequest = false
     for (const message of messages) {

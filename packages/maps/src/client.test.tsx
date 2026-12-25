@@ -55,6 +55,20 @@ vi.mock('maplibre-gl', () => {
       list.push(handler as (...args: unknown[]) => void)
       this.handlers.set(event, list)
     }
+    off(event: string, handler: unknown) {
+      this.handlers.set(
+        event,
+        (this.handlers.get(event) ?? []).filter((item) => item !== handler),
+      )
+    }
+    moving = false
+    tilesLoaded = true
+    isMoving() {
+      return this.moving
+    }
+    areTilesLoaded() {
+      return this.tilesLoaded
+    }
     emit(event: string, ...args: unknown[]) {
       for (const handler of this.handlers.get(event) ?? []) {
         handler(...args)
@@ -143,6 +157,8 @@ vi.mock('maplibre-gl', () => {
 interface FakeMap {
   handlers: Map<string, Array<(...args: unknown[]) => void>>
   emit: (event: string, ...args: unknown[]) => void
+  moving: boolean
+  tilesLoaded: boolean
   addSource: (id: string, data: unknown) => void
   getSource: (id: string) => { setData: (data: unknown) => void } | undefined
   addLayer: (layer: unknown) => void
@@ -245,6 +261,7 @@ async function loadSuccessfully(collection: unknown = FACILITIES_OK) {
   const map = lastMap()
   await act(async () => {
     map.emit('load')
+    map.emit('render')
   })
   return map
 }
@@ -254,6 +271,29 @@ describe('FacilityMap', () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => FACILITIES_OK })
     await renderMap()
     expect(statusText()).toBe('Loading map.')
+  })
+
+  it('waits for the fitted camera and its tiles before reporting a loaded map', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => FACILITIES_OK })
+    await renderMap()
+    const map = lastMap()
+    await act(async () => {
+      map.emit('load')
+      map.moving = true
+      map.emit('render')
+    })
+    expect(statusText()).toBe('Loading map.')
+    await act(async () => {
+      map.moving = false
+      map.tilesLoaded = false
+      map.emit('render')
+    })
+    expect(statusText()).toBe('Loading map.')
+    await act(async () => {
+      map.tilesLoaded = true
+      map.emit('render')
+    })
+    expect(statusText()).toBe('Map loaded.')
   })
 
   it('adds the facilities and user-location sources, emphasis layers, and zoom controls after load', async () => {
@@ -502,6 +542,7 @@ describe('FacilityMap', () => {
     expect(lastMap().sources).toHaveLength(0)
     await act(async () => {
       lastMap().emit('load')
+      lastMap().emit('render')
     })
     expect(lastMap().sources).toHaveLength(2)
     expect((lastMap().sources[0] as { data: { data: unknown } }).data.data).toEqual(FACILITIES_OK)

@@ -60,6 +60,8 @@ async function main(): Promise<void> {
   if (!abtc) throw new Error('ABTC target missing from artifact')
   const accredited = facilities.find(
     (facility) =>
+      facility.latitude !== null &&
+      facility.longitude !== null &&
       facility.categories !== null &&
       facility.categories.includes('|') &&
       facility.accreditationExpiries !== null &&
@@ -104,6 +106,13 @@ async function main(): Promise<void> {
     await page.screenshot({ path: path.join(OUT_DIR, `${name}.png`), fullPage })
   }
 
+  // Keep the section under test below the sticky site header.
+  const showDiscovery = async (target: Page, name = 'Facility discovery') => {
+    await target.getByRole('region', { name }).evaluate((el) => {
+      window.scrollBy({ top: el.getBoundingClientRect().top - 80, behavior: 'instant' })
+    })
+  }
+
   // ---- Desktop pass ---------------------------------------------------------
   const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await desktop.newPage()
@@ -116,20 +125,26 @@ async function main(): Promise<void> {
   await page.getByRole('heading', { name: 'Featured facilities' }).waitFor({ timeout: 30_000 })
   await page.waitForTimeout(3_000)
   await shot(page, 'desktop-01-landing-featured', { fullPage: false })
-  const guidance = page.getByRole('heading', { name: /what do hospital levels mean/i })
-  await guidance.scrollIntoViewIfNeeded()
+  await showDiscovery(page, 'Featured facilities')
+  await shot(page, 'desktop-01c-featured-cards', { fullPage: false })
+  const guidance = page.getByRole('button', { name: /what do hospital levels mean/i })
+  await guidance.click()
+  await guidance.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
   await page.waitForTimeout(500)
   await shot(page, 'desktop-01b-landing-guidance-footer', { fullPage: false })
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.waitForTimeout(500)
 
-  // Search intent: engine boots (one-time), suggestions open, then results
-  // plus the clustered map render.
+  // Show suggestions for a specific name, then hospitals across several provinces.
   await page.getByLabel('Search by name, city, or province').fill('vicente sotto')
   await page.getByLabel('Facility suggestions').waitFor({ timeout: 120_000 })
-  await page.evaluate(() => window.scrollTo({ top: 0 }))
-  await page.waitForTimeout(500)
+  await showDiscovery(page)
+  await page.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
   await shot(page, 'desktop-02-search-suggestions', { fullPage: false })
+  const search = page.getByLabel('Search by name, city, or province')
+  await search.fill('hospital')
+  // Escape clears native search fields in Chromium. Blur only closes suggestions.
+  await search.blur()
   await page
     .getByRole('region', { name: 'Facility list' })
     .locator('li')
@@ -137,8 +152,20 @@ async function main(): Promise<void> {
     .waitFor({ timeout: 60_000 })
   const mapSection = page.getByRole('region', { name: 'Facility map' })
   await mapSection.scrollIntoViewIfNeeded()
-  await mapSection.locator('canvas').waitFor({ timeout: 60_000 })
-  await page.waitForTimeout(4_000)
+  await mapSection.locator('[data-cluster-count]').first().waitFor({ timeout: 60_000 })
+  // The second search reuses the map. Wait for the new bounds to fit before
+  // capturing it, including the edge of each circle around its count.
+  await page.waitForFunction(() => {
+    const box = document.querySelector('.maplibregl-map')?.getBoundingClientRect()
+    const labels = document.querySelectorAll<HTMLElement>('[data-cluster-count]')
+    if (!box || !labels.length) return false
+    return Array.from(labels).every((label) => {
+      const rect = label.getBoundingClientRect()
+      const x = rect.x + rect.width / 2
+      const y = rect.y + rect.height / 2
+      return Math.min(x - box.left, box.right - x, y - box.top, box.bottom - y) >= 18
+    })
+  })
   await mapSection
     .locator('.maplibregl-map')
     .screenshot({ path: path.join(OUT_DIR, 'desktop-03-clustered-map.png') })
@@ -155,14 +182,15 @@ async function main(): Promise<void> {
     .locator('li')
     .first()
     .waitFor({ timeout: 120_000 })
-  await page.evaluate(() => window.scrollTo(0, 0))
-  await page.waitForTimeout(1_000)
+  await showDiscovery(page)
+  await page.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
   await shot(page, 'desktop-04-category-group-results', { fullPage: false })
 
   // Filters panel: region/province/capability selects over the engine. The
   // button carries an active-count badge once a group is selected, so match
   // by prefix.
   await page.getByRole('button', { name: /^Filters/ }).click()
+  await showDiscovery(page)
   await page.waitForTimeout(1_500)
   await shot(page, 'desktop-04b-filters-open', { fullPage: false })
   await desktop.close()
@@ -174,18 +202,17 @@ async function main(): Promise<void> {
   await dpage.goto(`${BASE_URL}/facilities/${encodeURIComponent(PROFILE_TARGET_FACILITY_ID)}`, {
     waitUntil: 'load',
   })
-  await dpage.locator('.maplibregl-canvas').first().waitFor({ state: 'visible', timeout: 60_000 })
-  await dpage.waitForTimeout(6_000)
+  await dpage.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
   await shot(dpage, 'desktop-05-profiled-hospital-detail')
   await dpage.goto(`${BASE_URL}/facilities/${encodeURIComponent(abtc.facilityId)}`, {
     waitUntil: 'load',
   })
-  await dpage.waitForTimeout(2_000)
+  await dpage.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
   await shot(dpage, 'desktop-06-abtc-detail')
   await dpage.goto(`${BASE_URL}/facilities/${encodeURIComponent(accredited.facilityId)}`, {
     waitUntil: 'load',
   })
-  await dpage.waitForTimeout(2_000)
+  await dpage.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
   await shot(dpage, 'desktop-07-accredited-detail')
   await dpage.goto(`${BASE_URL}/facilities/${encodeURIComponent(unmapped.facilityId)}`, {
     waitUntil: 'load',
@@ -213,7 +240,8 @@ async function main(): Promise<void> {
     .locator('li')
     .first()
     .waitFor({ timeout: 120_000 })
-  await geoPage.waitForTimeout(4_000)
+  await geoPage.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
+  await showDiscovery(geoPage)
   await shot(geoPage, 'desktop-10-nearby-ranking', { fullPage: false })
   await geoDesktop.close()
 
@@ -229,18 +257,21 @@ async function main(): Promise<void> {
   await mpage.getByRole('heading', { name: 'Featured facilities' }).waitFor({ timeout: 30_000 })
   await mpage.waitForTimeout(2_000)
   await shot(mpage, 'mobile-01-landing', { fullPage: false })
-  await mpage.getByRole('group', { name: 'Browse by category' }).scrollIntoViewIfNeeded()
+  await showDiscovery(mpage, 'Featured facilities')
+  await shot(mpage, 'mobile-01b-featured-cards', { fullPage: false })
+  await showDiscovery(mpage)
   await mpage.waitForTimeout(500)
   await shot(mpage, 'mobile-02-category-browser', { fullPage: false })
-  await mpage.getByLabel('Search by name, city, or province').fill('vicente sotto')
+  await mpage.getByLabel('Search by name, city, or province').fill('hospital')
+  await mpage.getByLabel('Search by name, city, or province').blur()
   await mpage
     .getByRole('region', { name: 'Facility list' })
     .locator('li')
     .first()
     .waitFor({ timeout: 120_000 })
   await mpage.getByRole('button', { name: 'Map', exact: true }).click()
-  await mpage.waitForSelector('[aria-label="Facility map"] canvas', { timeout: 60_000 })
-  await mpage.waitForTimeout(4_000)
+  await mpage.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
+  await mpage.locator('[data-cluster-count]').first().waitFor({ timeout: 60_000 })
   await mpage
     .getByRole('region', { name: 'Facility map' })
     .locator('.maplibregl-map')
@@ -248,8 +279,7 @@ async function main(): Promise<void> {
   await mpage.goto(`${BASE_URL}/facilities/${encodeURIComponent(PROFILE_TARGET_FACILITY_ID)}`, {
     waitUntil: 'load',
   })
-  await mpage.locator('.maplibregl-canvas').first().waitFor({ state: 'visible', timeout: 60_000 })
-  await mpage.waitForTimeout(6_000)
+  await mpage.getByText('Map loaded.', { exact: true }).waitFor({ timeout: 60_000 })
   await shot(mpage, 'mobile-04-facility-detail')
   await mobile.close()
 

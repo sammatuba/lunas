@@ -47,6 +47,7 @@ function secondaryRecordOf(value: unknown) {
     phone: textOrNull(record.phone),
     province: textOrNull(record.province),
     serviceCapability: textOrNull(record.serviceCapability),
+    sourceId: textOrNull(record.sourceId),
     sourceUpdatedAt: isoInstantOrNull(record.sourceUpdatedAt),
     sourceUrl: textOrNull(record.sourceUrl) ?? '',
   }
@@ -73,6 +74,7 @@ function normalizeRow(row: Record<string, unknown>) {
     region: textOrNull(row.region) ?? '',
     secondaryRecord: secondaryRecordOf(row.secondaryRecord),
     serviceCapability: textOrNull(row.serviceCapability),
+    sourceId: textOrNull(row.sourceId),
     sourceUpdatedAt: isoInstantOrNull(row.sourceUpdatedAt),
     sourceUrl: textOrNull(row.sourceUrl) ?? '',
     website: textOrNull(row.website),

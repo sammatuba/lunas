@@ -239,7 +239,7 @@ describe('buildDatasetJsonLd', () => {
       {
         sourceId: 'nhfr-hospital',
         sourceUrl: 'https://example.com/nhfr',
-        license: 'Public domain - DOH NHFR',
+        license: 'Check with the original source.',
         notes: null,
         sha256: 'a'.repeat(64),
         retrievedAt: '2026-11-01T00:00:00.000Z',
@@ -247,7 +247,7 @@ describe('buildDatasetJsonLd', () => {
       {
         sourceId: 'philhealth-accredited',
         sourceUrl: 'https://example.com/philhealth',
-        license: 'Public domain - DOH NHFR',
+        license: 'Check with the original source.',
         notes: null,
         sha256: 'b'.repeat(64),
         retrievedAt: '2026-11-02T00:00:00.000Z',
@@ -266,18 +266,13 @@ describe('buildDatasetJsonLd', () => {
       name: 'Lunas',
       url: `${BASE_URL}/`,
     })
-    expect(jsonLd.distribution).toEqual([
-      {
-        '@type': 'DataDownload',
-        encodingFormat: 'application/x-parquet',
-        contentUrl: `${BASE_URL}/data/facilities.parquet`,
-      },
-    ])
+    expect(jsonLd).not.toHaveProperty('distribution')
+    expect(jsonLd.usageInfo).toBe(`${BASE_URL}/terms`)
     const description = jsonLd.description as string
-    // License notes are prose in the manifest — they surface in the
-    // description (schema.org `license` expects a URL), deduplicated.
-    expect(description).toContain('Public domain - DOH NHFR')
-    expect(description.match(/Public domain - DOH NHFR/g)).toHaveLength(1)
+    // Reuse notes belong in the description. The license property expects a URL.
+    expect(description).toContain('Reuse notes: Check with the original source.')
+    expect(description.match(/Check with the original source/g)).toHaveLength(1)
+    expect(jsonLd).not.toHaveProperty('license')
   })
 
   it('omits dateModified when the manifest records no build time', () => {

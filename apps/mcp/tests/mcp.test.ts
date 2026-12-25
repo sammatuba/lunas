@@ -468,3 +468,46 @@ describe('Lunas MCP HTTP endpoints', () => {
     expect(notif.status).toBe(202)
   })
 })
+
+describe('bounded public lookups', () => {
+  it('applies a budget, bounds message size and keeps the server card public', async () => {
+    const { env } = createMockEnv()
+    const send = (payload: unknown) =>
+      worker.fetch(
+        new Request('https://example.test/mcp', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }),
+        env,
+      )
+    expect((await send('a'.repeat(33000))).status).toBe(413)
+    expect(await (await send([{}, {}, {}, {}, {}])).text()).toContain('one to four')
+    env.MCP_LIMIT = { limit: async () => ({ success: false }) }
+    expect((await send({})).status).toBe(429)
+    const card = await worker.fetch(
+      new Request('https://example.test/.well-known/mcp/server-card.json'),
+      env,
+    )
+    expect(card.status).toBe(200)
+    expect(card.headers.get('access-control-allow-origin')).toBe('*')
+  })
+
+  it('bounds each search and does not echo database failures', async () => {
+    const { env, queries } = createMockEnv({
+      all: () => {
+        throw new Error('internal row text')
+      },
+    })
+    const run = (offset: number) =>
+      handleRpc(env, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'search_facilities', arguments: { query: 'Manila', offset, limit: 999 } },
+      })
+    expect(await (await run(101)).text()).toContain('Narrow the search')
+    expect(queries).toHaveLength(0)
+    expect(await (await run(0)).text()).not.toContain('internal row text')
+    expect(queries.some((q) => q.binds.includes(20))).toBe(true)
+  })
+})

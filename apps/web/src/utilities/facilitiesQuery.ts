@@ -1,15 +1,6 @@
-/**
- * In-browser facility search over facilities-index.json: every registry row,
- * column by column, already in the default name order. The file is fetched
- * once, lazily, and pre-warmed at browser idle; after that each search is a
- * pass over a plain array, so it is instant and works offline.
- *
- * The visitor's coordinates, when shared, are only ever used here, inside
- * their own browser. They are never sent anywhere.
- */
+// Shared pure search and ranking functions. Only the search Worker opens the
+// registry index. The browser receives one page of cards at a time.
 import { misspelledRegionsFor, resolveRegion } from './regions'
-
-const INDEX_URL = '/data/facilities-index.json'
 
 /** A facility as the discovery list, map and suggestions use it. */
 export interface FacilityRow {
@@ -51,7 +42,7 @@ export interface FacilityIndexFile {
 export type SortOption = 'name-asc' | 'name-desc' | 'beds-desc'
 
 export interface FacilityFilters {
-  query?: string
+  query?: string | null
   /** One specific category slug. */
   category?: string | null
   /** Any-of category slugs (a category group); rows matching one qualify. */
@@ -66,6 +57,7 @@ export interface FacilityFilters {
 }
 
 export interface SearchParams extends FacilityFilters {
+  offset?: number
   sort?: SortOption
   limit?: number
 }
@@ -73,72 +65,17 @@ export interface SearchParams extends FacilityFilters {
 export interface NearbyParams extends FacilityFilters {
   latitude: number
   longitude: number
-  limit?: number
+  offset?: number
 }
 
 export interface SearchResultPage {
-  /** The first `limit` matches, in order. */
+  /** The matches for this page, in order. */
   rows: FacilityRow[]
   /** How many facilities match in all. */
   total: number
-  /** Every match the registry records coordinates for, in the same order. */
+  mappedTotal: number
+  /** Only the loaded cards with coordinates. */
   mapped: FacilityRow[]
-}
-
-export type IndexStage = 'idle' | 'loading' | 'ready' | 'error'
-
-let indexVersion = ''
-let indexPromise: Promise<IndexedFacility[]> | null = null
-let indexStage: IndexStage = 'idle'
-const listeners = new Set<(stage: IndexStage) => void>()
-
-function setStage(stage: IndexStage): void {
-  indexStage = stage
-  for (const listener of listeners) {
-    listener(stage)
-  }
-}
-
-/** Subscribe to index loading progress; returns the unsubscribe function. */
-export function onIndexStage(listener: (stage: IndexStage) => void): () => void {
-  listeners.add(listener)
-  listener(indexStage)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-/** The content version baked into the page, so a page never searches the
- * previous release's data from a cache. */
-export function setIndexVersion(version: string): void {
-  indexVersion = version
-}
-
-/** Start loading at browser idle; safe to call repeatedly. */
-export function warmIndex(): void {
-  void loadIndex().catch(() => {
-    /* reported through onIndexStage */
-  })
-}
-
-function loadIndex(): Promise<IndexedFacility[]> {
-  indexPromise ??= (async () => {
-    setStage('loading')
-    try {
-      const response = await fetch(indexVersion ? `${INDEX_URL}?v=${indexVersion}` : INDEX_URL)
-      if (!response.ok) {
-        throw new Error(`facility index failed: HTTP ${response.status}`)
-      }
-      const facilities = decodeIndex((await response.json()) as FacilityIndexFile)
-      setStage('ready')
-      return facilities
-    } catch (error) {
-      indexPromise = null
-      setStage('error')
-      throw error
-    }
-  })()
-  return indexPromise
 }
 
 const SEARCHED_COLUMNS = [
@@ -285,7 +222,7 @@ export function sortFacilities<T extends FacilityRow>(matches: T[], sort?: SortO
 const EARTH_RADIUS_KM = 6371
 const radians = (degrees: number) => (degrees * Math.PI) / 180
 
-function distanceKm(
+export function distanceKm(
   from: { latitude: number; longitude: number },
   to: { latitude: number; longitude: number },
 ): number {
@@ -294,7 +231,7 @@ function distanceKm(
     Math.cos(radians(from.latitude)) *
       Math.cos(radians(to.latitude)) *
       Math.sin(radians(to.longitude - from.longitude) / 2) ** 2
-  return EARTH_RADIUS_KM * 2 * Math.asin(Math.sqrt(chord))
+  return EARTH_RADIUS_KM * 2 * Math.asin(Math.sqrt(Math.min(1, chord)))
 }
 
 /** Facilities with coordinates, nearest first. */
@@ -310,26 +247,6 @@ export function rankByDistance(
         : [{ ...facility, distanceKm: distanceKm(origin, { latitude, longitude }) }]
     })
     .sort((a, b) => a.distanceKm - b.distanceKm)
-}
-
-const DEFAULT_LIMIT = 24
-
-export async function searchFacilities(params: SearchParams): Promise<SearchResultPage> {
-  const matches = sortFacilities(filterFacilities(await loadIndex(), params), params.sort)
-  return {
-    rows: matches.slice(0, params.limit ?? DEFAULT_LIMIT),
-    total: matches.length,
-    mapped: matches.filter((facility) => facility.latitude !== null && facility.longitude !== null),
-  }
-}
-
-export async function nearbyFacilities(params: NearbyParams): Promise<SearchResultPage> {
-  const ranked = rankByDistance(filterFacilities(await loadIndex(), params), params)
-  return {
-    rows: ranked.slice(0, params.limit ?? DEFAULT_LIMIT),
-    total: ranked.length,
-    mapped: ranked,
-  }
 }
 
 /** The recorded values a filter can offer, sorted. */
@@ -348,9 +265,120 @@ export function distinctValues(
   return [...values].sort()
 }
 
-export async function distinctFilterValues(
-  field: 'province' | 'serviceCapability' | 'ownership',
-  scope: { region?: string | null } = {},
-): Promise<string[]> {
-  return distinctValues(filterFacilities(await loadIndex(), { region: scope.region }), field)
+export const PAGE_SIZE = 24
+export const MAX_RESULTS = PAGE_SIZE * 5
+export const SEARCH_PATH = '/api/directory'
+
+/** The bounds of a group of public facilities. These do not describe a visitor. */
+export interface Area {
+  id: number
+  latitude: number
+  longitude: number
+  radius: number
+  count: number
+}
+
+export interface FilterOptions {
+  provinces: string[]
+  capabilities: string[]
+  ownerships: string[]
+}
+
+export class DirectoryBusy extends Error {}
+
+async function query<T>(body: object, signal?: AbortSignal): Promise<T> {
+  const options = {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  } as const
+  const response = await fetch(SEARCH_PATH, options)
+  if (response.status === 429) throw new DirectoryBusy()
+  if (!response.ok) throw new Error('Directory request failed')
+  return response.json() as Promise<T>
+}
+
+export function filterOptions(region: string | null, signal: AbortSignal): Promise<FilterOptions> {
+  return query({ action: 'options', region }, signal)
+}
+
+// Explicit fields only. Never serialize the caller's location, even on retries.
+function publicFilters(params: FacilityFilters): FacilityFilters {
+  const { query, category, categoryAny, region, province, serviceCapability, ownership } = params
+  return { query, category, categoryAny, region, province, serviceCapability, ownership }
+}
+
+export async function searchFacilities(
+  params: SearchParams,
+  signal?: AbortSignal,
+): Promise<SearchResultPage> {
+  const { rows, total, mappedTotal } = await query<{
+    rows: FacilityRow[]
+    total: number
+    mappedTotal: number
+  }>(
+    {
+      action: 'search',
+      ...publicFilters(params),
+      sort: params.sort,
+      offset: params.offset,
+      limit: params.limit,
+    },
+    signal,
+  )
+  return {
+    rows,
+    total,
+    mappedTotal,
+    mapped: rows.filter((r) => r.latitude !== null && r.longitude !== null),
+  }
+}
+
+// The Worker supplies only group bounds and counts. The browser can exclude
+// an area once its closest possible point is farther away than the last card.
+// This gives an exact nearest-first result without uploading a GPS position.
+export async function nearbyFacilities(
+  params: NearbyParams,
+  signal?: AbortSignal,
+): Promise<SearchResultPage> {
+  const filters = publicFilters(params)
+  const areas = await query<Area[]>({ action: 'areas', ...filters }, signal)
+  const total = areas.reduce((count, area) => count + area.count, 0)
+  const offset = params.offset ?? 0
+  const take = Math.min(offset + PAGE_SIZE, MAX_RESULTS, total)
+  const candidates = areas
+    .map((area) => ({
+      id: area.id,
+      lower: Math.max(0, distanceKm(params, area) - area.radius),
+    }))
+    .sort((a, b) => a.lower - b.lower)
+  type Point = { slot: number; latitude: number; longitude: number }
+  let best: { slot: number; distanceKm: number }[] = []
+  for (let i = 0; i < candidates.length && take > 0; i += 3) {
+    const last = best[take - 1]?.distanceKm ?? Infinity
+    if (candidates[i]!.lower > last) break
+    const group = candidates.slice(i, i + 3).filter((area) => area.lower <= last)
+    const rows = await Promise.all(
+      group.map(({ id }) => query<Point[]>({ action: 'area', id, ...filters }, signal)),
+    )
+    const points = rows
+      .flat()
+      .map((point) => ({ slot: point.slot, distanceKm: distanceKm(params, point) }))
+    best = [...best, ...points]
+      .sort((a, b) => a.distanceKm - b.distanceKm || a.slot - b.slot)
+      .slice(0, take)
+  }
+  // Do not send the distance order or the user's position. Only request
+  // cards for the next page, even when several groups overlap the search.
+  const slots = best
+    .slice(offset)
+    .map((point) => point.slot)
+    .sort((a, b) => a - b)
+  const cards = slots.length ? await query<FacilityRow[]>({ action: 'nearby', slots }, signal) : []
+  const rows = rankByDistance(cards, params)
+  return { rows, total, mappedTotal: total, mapped: rows }
 }

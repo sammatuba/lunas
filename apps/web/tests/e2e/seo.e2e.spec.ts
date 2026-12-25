@@ -90,8 +90,8 @@ test.describe('about page', () => {
     // dateModified — it must match what the page itself renders.
     const dateModified = jsonLd.dateModified as string | undefined
     expect(typeof dateModified === 'string' || dateModified === undefined).toBe(true)
-    const distribution = jsonLd.distribution as Array<Record<string, unknown>>
-    expect(distribution[0].contentUrl).toBe(`${BASE_URL}/data/facilities.parquet`)
+    expect(jsonLd).not.toHaveProperty('distribution')
+    expect(jsonLd.usageInfo).toBe(`${BASE_URL}/terms`)
   })
 })
 
@@ -172,7 +172,8 @@ test.describe('machine-readable surfaces', () => {
     expect(body).toContain(summary.totals.facilities.toLocaleString('en-PH'))
     expect(body).toContain('https://lunas.sammatuba.com/mcp')
     expect(body).toContain(`${BASE_URL}/facilities-sitemap.xml`)
-    expect(body).toContain(`${BASE_URL}/data/facilities.parquet`)
+    expect(body).not.toMatch(/parquet|facilities-index|featured\.json/i)
+    expect(body).toContain(`${BASE_URL}/terms`)
     expect(body).toContain(`${BASE_URL}/about`)
   })
 

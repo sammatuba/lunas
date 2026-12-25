@@ -4,6 +4,7 @@ import { boundsOfPoints, type GeoOrigin } from '@lunas/maps/geo'
 import type { LucideIcon } from 'lucide-react'
 import {
   Baby,
+  Check,
   HeartHandshake,
   HeartPulse,
   List,
@@ -32,14 +33,14 @@ import {
 } from '@/utilities/categories'
 import { type RegistrySummary } from '@/utilities/discoveryData'
 import {
+  DirectoryBusy,
   type FacilityRow,
-  type IndexStage,
+  filterOptions,
+  MAX_RESULTS,
   nearbyFacilities,
-  onIndexStage,
+  PAGE_SIZE,
   type SortOption,
   searchFacilities,
-  setIndexVersion,
-  warmIndex,
 } from '@/utilities/facilitiesQuery'
 import { basemapUrl } from '@/utilities/mapArtifacts'
 import { canonicalRegionCounts, resolveRegion } from '@/utilities/regions'
@@ -82,7 +83,7 @@ type GeoStatus = 'idle' | 'locating' | 'granted' | 'denied' | 'unsupported' | 'e
 
 const SUGGESTION_LIMIT = 5
 const SUGGESTION_MIN_QUERY_LENGTH = 2
-const WINDOW_STEP = 24
+const WINDOW_STEP = PAGE_SIZE
 const NO_FILTER = ''
 const UNRECORDED_CAPABILITY = '~unrecorded'
 const UNRECORDED_OWNERSHIP = '~unrecorded'
@@ -166,14 +167,14 @@ function filtersSignature(filters: Filters, userOrigin: GeoOrigin | null): strin
 }
 
 export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscoveryProps) {
-  const [stage, setStage] = useState<IndexStage>('idle')
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [rows, setRows] = useState<FacilityRow[] | null>(null)
-  // Every match with coordinates, not only the ones the list has loaded.
   const [mappedRows, setMappedRows] = useState<FacilityRow[]>([])
   const [total, setTotal] = useState(0)
+  const [mappedTotal, setMappedTotal] = useState(0)
   const [resultsLoading, setResultsLoading] = useState(false)
-  const [resultsError, setResultsError] = useState(false)
+  const [resultsError, setResultsError] = useState<false | 'busy' | 'offline'>(false)
+  const [retry, setRetry] = useState(0)
   const [visibleCount, setVisibleCount] = useState(WINDOW_STEP)
   const [suggestions, setSuggestions] = useState<FacilityRow[]>([])
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
@@ -190,23 +191,6 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
   const [selectionSource, setSelectionSource] = useState<SelectionSource | null>(null)
 
   const intent = hasIntent(filters, userOrigin)
-  const intentRef = useRef(intent)
-  intentRef.current = intent
-
-  // The landing renders its featured pool and category browser from tiny
-  // artifacts; the search index loads at idle so the first search is instant.
-  const indexVersion = summary?.indexVersion ?? ''
-  useEffect(() => {
-    setIndexVersion(indexVersion)
-    const unsubscribe = onIndexStage(setStage)
-    if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(warmIndex, { timeout: 4000 })
-    } else {
-      setTimeout(warmIndex, 1500)
-    }
-    return unsubscribe
-  }, [indexVersion])
-
   useEffect(() => {
     setWebglSupported(detectWebGLSupport())
     // Deep links (?region=…, ?category=…) carry filter intent; surface the
@@ -226,7 +210,12 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
   }, [])
 
   const runQuery = useCallback(
-    async (currentFilters: Filters, origin: GeoOrigin | null, limit: number) => {
+    async (
+      currentFilters: Filters,
+      origin: GeoOrigin | null,
+      limit: number,
+      signal: AbortSignal,
+    ) => {
       setResultsLoading(true)
       setResultsError(false)
       // A category group constrains the query to any of its category slugs;
@@ -247,44 +236,62 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
           province: currentFilters.province || null,
           serviceCapability: currentFilters.serviceCapability || null,
           ownership: currentFilters.ownership || null,
-          limit,
         }
         // Near-me ranks inside this browser: the origin never leaves the
         // device. It ignores the sort because nearest-first is the ordering.
         const page = origin
-          ? await nearbyFacilities({ ...filtersToApply, ...origin })
-          : await searchFacilities({ ...filtersToApply, sort: currentFilters.sort })
-        setRows(page.rows)
-        setMappedRows(page.mapped)
+          ? await nearbyFacilities(
+              { ...filtersToApply, ...origin, offset: limit - WINDOW_STEP },
+              signal,
+            )
+          : await searchFacilities(
+              { ...filtersToApply, sort: currentFilters.sort, offset: limit - WINDOW_STEP },
+              signal,
+            )
+        if (signal.aborted) return
+        const append = limit > WINDOW_STEP
+        setRows((prev) => (append ? [...(prev ?? []), ...page.rows] : page.rows))
+        setMappedRows((prev) => (append ? [...prev, ...page.mapped] : page.mapped))
         setTotal(page.total)
-      } catch {
-        setResultsError(true)
+        setMappedTotal(page.mappedTotal)
+      } catch (error) {
+        if (!signal.aborted) setResultsError(error instanceof DirectoryBusy ? 'busy' : 'offline')
       } finally {
-        setResultsLoading(false)
+        if (!signal.aborted) setResultsLoading(false)
       }
     },
     [],
   )
 
-  // Results follow intent; showing more re-runs the search with a larger window.
+  // Cancel obsolete requests before they can replace newer search results.
   const signature = filtersSignature(filters, userOrigin)
   const signatureRef = useRef(signature)
   useEffect(() => {
-    signatureRef.current = signature
-    if (!intentRef.current) {
+    if (signatureRef.current !== signature) {
+      signatureRef.current = signature
       setRows(null)
       setMappedRows([])
       setTotal(0)
-      return
+      setMappedTotal(0)
+      setSelectedFacilityId(null)
+      setResultsError(false)
+      setResultsLoading(false)
+      if (visibleCount !== WINDOW_STEP) {
+        setVisibleCount(WINDOW_STEP)
+        return
+      }
     }
+    if (!intent) return
+    const controller = new AbortController()
     const timer = setTimeout(() => {
-      void runQuery(filters, userOrigin, visibleCount)
-    }, 120)
+      void runQuery(filters, userOrigin, visibleCount, controller.signal)
+    }, 200)
     return () => {
       clearTimeout(timer)
+      controller.abort()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- signature covers all inputs
-  }, [signature, visibleCount, runQuery])
+  }, [signature, visibleCount, runQuery, intent, retry])
 
   // Live search suggestions through the same search.
   useEffect(() => {
@@ -293,13 +300,19 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
       setSuggestions([])
       return
     }
+    const controller = new AbortController()
     const timer = setTimeout(() => {
-      void searchFacilities({ query: normalized, limit: SUGGESTION_LIMIT })
-        .then((page) => setSuggestions(page.rows))
-        .catch(() => setSuggestions([]))
-    }, 160)
+      void searchFacilities({ query: normalized, limit: SUGGESTION_LIMIT }, controller.signal)
+        .then((page) => {
+          if (!controller.signal.aborted) setSuggestions(page.rows)
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSuggestions([])
+        })
+    }, 240)
     return () => {
       clearTimeout(timer)
+      controller.abort()
     }
   }, [filters.query])
 
@@ -324,27 +337,23 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     }
   }, [webglSupported])
 
-  // Filter option lists load from the index when the panel first opens.
+  // Fetch filter labels only when the panel opens.
   useEffect(() => {
     if (!filtersOpen) {
       return
     }
-    void import('@/utilities/facilitiesQuery').then(({ distinctFilterValues }) =>
-      Promise.all([
-        distinctFilterValues('province', { region: filters.region || null }),
-        distinctFilterValues('serviceCapability'),
-        distinctFilterValues('ownership'),
-      ])
-        .then(([provinceValues, capabilityValues, ownershipValues]) => {
-          setProvinces(provinceValues)
-          setCapabilities(capabilityValues)
-          setOwnerships(ownershipValues)
-        })
-        .catch(() => {
-          /* option lists stay empty; selects still render */
-        }),
-    )
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- region scope only
+    const controller = new AbortController()
+    void filterOptions(filters.region || null, controller.signal)
+      .then((options) => {
+        if (controller.signal.aborted) return
+        setProvinces(options.provinces)
+        setCapabilities(options.capabilities)
+        setOwnerships(options.ownerships)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setProvinces([])
+      })
+    return () => controller.abort()
   }, [filtersOpen, filters.region])
 
   const requestLocation = () => {
@@ -452,27 +461,23 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
   )
 
   const [facilitiesDataUrl, setFacilitiesDataUrl] = useState<string | null>(null)
-  const previousDataUrlRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (webglSupported !== true || !mapRequested || !intent) {
+      setFacilitiesDataUrl(null)
       return
     }
     const blob = new Blob([featureJson], { type: 'application/geo+json' })
     const url = URL.createObjectURL(blob)
     setFacilitiesDataUrl(url)
-    const stale = previousDataUrlRef.current
-    previousDataUrlRef.current = url
-    if (stale) {
-      const timer = setTimeout(() => URL.revokeObjectURL(stale), 30_000)
-      return () => {
-        clearTimeout(timer)
-      }
+    // Give MapLibre time to finish reading this blob. Every superseded URL
+    // gets its own cleanup, including on rapid edits and when leaving the page.
+    return () => {
+      setTimeout(() => URL.revokeObjectURL(url), 30_000)
     }
   }, [featureJson, mapRequested, webglSupported, intent])
 
-  // Camera scope: near-me frames the visitor + nearest results; filters frame
-  // the whole result set's extent. Text queries never yank the camera.
+  // Frame only the pins the browser has loaded. Nearby includes the visitor.
   const scopeBounds = useMemo(() => {
     const points = mappedRows.map((row) => ({
       latitude: row.latitude ?? 0,
@@ -509,24 +514,45 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
     }
   }
 
+  const retrySearch = (
+    <div role="status" className="mt-4 flex flex-col items-center gap-2 text-center">
+      <p className="text-sm text-muted-foreground">
+        {resultsError === 'busy'
+          ? 'This connection has reached the search limit. Try again in a minute.'
+          : rows
+            ? 'The next results could not load. Your earlier matches are still here.'
+            : 'Search is unavailable. Check your connection or try again in a minute.'}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => {
+          setResultsError(false)
+          setResultsLoading(true)
+          setRetry((attempt) => attempt + 1)
+        }}
+      >
+        Try again
+      </Button>
+    </div>
+  )
+
   const mapPaneVisible = activePane === 'map'
   const listPaneVisible = activePane === 'list'
 
   const pillButtonClass = (active: boolean) =>
-    `inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-hidden ${
+    `inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
       active
-        ? 'bg-primary text-primary-foreground shadow-xs'
+        ? 'bg-accent text-accent-foreground ring-2 ring-ring'
         : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
     }`
 
   const chipClass = (active: boolean) =>
-    `inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${
+    `inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-full border px-3.5 py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
       active
-        ? 'border-primary bg-primary text-primary-foreground shadow-xs'
-        : 'border-border bg-background text-muted-foreground hover:border-input hover:text-foreground'
+        ? 'border-transparent bg-accent text-accent-foreground ring-2 ring-ring'
+        : 'border-input bg-background text-muted-foreground hover:border-primary hover:text-foreground'
     }`
-
-  const showIndexNotice = intent && (stage === 'loading' || stage === 'error')
 
   return (
     <section aria-label="Facility discovery">
@@ -542,7 +568,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             />
             <input
               autoComplete="off"
-              className="h-12 w-full rounded-md border border-input bg-background pl-9 pr-3 shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-hidden"
+              className="h-12 w-full rounded-md border border-input bg-background pl-9 pr-3 shadow-xs transition-colors placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               id="facility-search"
               onBlur={() => setSuggestionsOpen(false)}
               onChange={(event) => setQuery(event.target.value)}
@@ -550,6 +576,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
               onKeyDown={onSearchKeyDown}
               placeholder="e.g. General Hospital, Cebu"
               type="search"
+              maxLength={160}
               value={filters.query}
             />
           </div>
@@ -562,7 +589,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
               {suggestions.map((facility) => (
                 <li key={facility.facilityId}>
                   <button
-                    className="w-full rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-hidden"
+                    className="w-full rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-2 focus-visible:outline-ring"
                     onClick={() => selectFacility(facility.facilityId)}
                     onMouseDown={(event) => event.preventDefault()}
                     type="button"
@@ -605,17 +632,14 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
       {/* Category browser: group row always visible; picking a group reveals
           its specific categories. Counts come from the prerendered summary. */}
       <div className="mb-4">
-        <div
-          aria-label="Browse by category"
-          className="flex gap-2 overflow-x-auto pb-1"
-          role="group"
-        >
+        <div aria-label="Browse by category" className="flex flex-wrap gap-2 pb-1" role="group">
           <button
             aria-pressed={filters.group === 'all'}
             className={chipClass(filters.group === 'all')}
             onClick={() => selectGroup('all')}
             type="button"
           >
+            {filters.group === 'all' ? <Check aria-hidden="true" className="size-4" /> : null}
             All facilities
             {totalCount > 0 ? <span>{totalCount.toLocaleString('en-PH')}</span> : null}
           </button>
@@ -630,7 +654,11 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 onClick={() => selectGroup(group.slug as CategoryGroupId)}
                 type="button"
               >
-                {Icon ? <Icon aria-hidden="true" className="size-4" /> : null}
+                {active ? (
+                  <Check aria-hidden="true" className="size-4" />
+                ) : Icon ? (
+                  <Icon aria-hidden="true" className="size-4" />
+                ) : null}
                 {group.label}
                 <span>{group.count.toLocaleString('en-PH')}</span>
               </button>
@@ -642,7 +670,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             aria-label={`${
               summary?.groups.find((group) => group.slug === filters.group)?.label ?? filters.group
             } categories`}
-            className="mt-2 flex gap-2 overflow-x-auto pb-1"
+            className="mt-2 flex flex-wrap gap-2 pb-1"
             role="group"
           >
             {FACILITY_CATEGORIES.filter((category) => category.group === filters.group).map(
@@ -659,6 +687,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                     onClick={() => selectCategory(category.slug)}
                     type="button"
                   >
+                    {active ? <Check aria-hidden="true" className="size-4" /> : null}
                     {categoryLabel(category.slug)}
                     {count !== undefined ? <span>{count.toLocaleString('en-PH')}</span> : null}
                   </button>
@@ -700,7 +729,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 Region
               </label>
               <select
-                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-hidden"
+                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 id="facility-region"
                 onChange={(event) => changeRegion(event.target.value)}
                 value={filters.region}
@@ -718,7 +747,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 Province
               </label>
               <select
-                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-hidden"
+                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 id="facility-province"
                 onChange={(event) =>
                   setFilters((current) => ({ ...current, province: event.target.value }))
@@ -738,7 +767,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 Service capability
               </label>
               <select
-                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-hidden"
+                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 id="facility-capability"
                 onChange={(event) =>
                   setFilters((current) => ({
@@ -762,7 +791,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 Ownership
               </label>
               <select
-                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-hidden"
+                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 id="facility-ownership"
                 onChange={(event) =>
                   setFilters((current) => ({ ...current, ownership: event.target.value }))
@@ -783,7 +812,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 Sort
               </label>
               <select
-                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-hidden"
+                className="h-11 w-full rounded-md border border-input bg-background px-3 shadow-xs transition-colors focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 id="facility-sort"
                 onChange={(event) =>
                   setFilters((current) => ({
@@ -806,7 +835,11 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
 
       <p aria-live="polite" className="mb-6 text-sm font-medium">
         {intent
-          ? `Showing ${total.toLocaleString('en-PH')} of ${totalCount.toLocaleString('en-PH')} facilities.`
+          ? rows === null
+            ? resultsError
+              ? 'Search is unavailable.'
+              : 'Searching…'
+            : `Matches ${total.toLocaleString('en-PH')} of ${totalCount.toLocaleString('en-PH')} facilities. ${rows.length.toLocaleString('en-PH')} loaded.`
           : `${totalCount.toLocaleString('en-PH')} facilities in the registry${
               mappedCount > 0 && mappedCount < totalCount
                 ? ` · ${mappedCount.toLocaleString('en-PH')} with registry map coordinates`
@@ -814,7 +847,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             }.`}
         {registryBuiltAt ? ` Registry data built ${formatBuildDate(registryBuiltAt)}.` : ''}
         {geoStatus === 'granted' && userOrigin
-          ? ' Distances are ranked in your browser — your location never leaves this page.'
+          ? ' Distances are ranked in your browser. Your coordinates stay on this device.'
           : ''}
         {geoStatus === 'locating' ? ' Asking your browser for your location…' : ''}
         {geoStatus === 'denied'
@@ -824,10 +857,10 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
         {geoStatus === 'error' ? ' Your location could not be determined.' : ''}
       </p>
 
-      <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mb-3 lg:hidden">
+      <div className="mb-3 lg:hidden">
         <div
           aria-label="Switch between list and map"
-          className="mx-auto flex w-full max-w-[18rem] rounded-full border border-border bg-background/95 p-1 shadow-lg backdrop-blur"
+          className="mx-auto flex w-full max-w-[18rem] rounded-full border border-input bg-background p-1 shadow-xs"
           role="group"
         >
           <button
@@ -836,7 +869,11 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             onClick={() => switchPane('list')}
             type="button"
           >
-            <List aria-hidden="true" className="size-4" />
+            {listPaneVisible ? (
+              <Check aria-hidden="true" className="size-4" />
+            ) : (
+              <List aria-hidden="true" className="size-4" />
+            )}
             List
           </button>
           <button
@@ -845,7 +882,11 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             onClick={() => switchPane('map')}
             type="button"
           >
-            <MapIcon aria-hidden="true" className="size-4" />
+            {mapPaneVisible ? (
+              <Check aria-hidden="true" className="size-4" />
+            ) : (
+              <MapIcon aria-hidden="true" className="size-4" />
+            )}
             Map
           </button>
         </div>
@@ -865,7 +906,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 const Icon = GROUP_ICONS[group.slug as CategoryGroupId]
                 return (
                   <button
-                    className="flex items-start gap-3 rounded-lg border border-border bg-card px-4 py-4 text-left shadow-xs transition-colors hover:border-input hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex items-start gap-3 rounded-lg border border-input bg-card px-4 py-4 text-left shadow-xs transition-colors hover:border-primary hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                     key={group.slug}
                     onClick={() => selectGroup(group.slug as CategoryGroupId)}
                     type="button"
@@ -883,22 +924,8 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 )
               })}
             </div>
-          ) : showIndexNotice ? (
-            <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card py-10 text-center">
-              <span className="size-2 animate-pulse rounded-full bg-primary" />
-              <p className="text-sm text-muted-foreground">
-                {stage === 'error'
-                  ? 'The facility list could not load. Please refresh and try again.'
-                  : 'Loading the facility list…'}
-              </p>
-            </div>
-          ) : resultsError ? (
-            <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border bg-card py-10 text-center">
-              <SearchX aria-hidden="true" className="size-6 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">
-                The search could not run right now. Please refresh and try again.
-              </p>
-            </div>
+          ) : resultsError && rows === null ? (
+            retrySearch
           ) : rows === null ? (
             <div aria-hidden="true" className="flex flex-col gap-3">
               {Array.from({ length: 6 }, (_, index) => (
@@ -925,7 +952,6 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                       distanceKm={facility.distanceKm}
                       isSelected={selectedFacilityId === facility.facilityId}
                       onSelect={(facilityId) => selectFacility(facilityId, 'list')}
-                      origin={userOrigin}
                       showNavigation
                       facility={facility}
                     />
@@ -933,16 +959,25 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                 ))}
               </ul>
               {resultsLoading ? (
-                <p className="mt-4 text-center text-sm text-muted-foreground">Searching…</p>
+                <p role="status" className="mt-4 text-center text-sm text-muted-foreground">
+                  Loading more results…
+                </p>
               ) : null}
-              {total > rows.length ? (
+              {resultsError ? (
+                retrySearch
+              ) : total > rows.length && rows.length >= MAX_RESULTS ? (
+                <p className="mt-4 text-center text-sm text-muted-foreground">
+                  Narrow your search by place or category to see more matches.
+                </p>
+              ) : total > rows.length ? (
                 <div className="mt-4 flex justify-center">
                   <Button
+                    disabled={resultsLoading || visibleCount > rows.length}
                     onClick={() => setVisibleCount((count) => count + WINDOW_STEP)}
                     type="button"
                     variant="outline"
                   >
-                    Show {WINDOW_STEP} more ({total - rows.length} remaining)
+                    Show {Math.min(WINDOW_STEP, total - rows.length)} more
                   </Button>
                 </div>
               ) : null}
@@ -994,7 +1029,6 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
                       distanceKm={selectedFacility.distanceKm}
                       facility={selectedFacility}
                       isSelected
-                      origin={userOrigin}
                       showNavigation
                     />
                   </div>
@@ -1022,9 +1056,9 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
           <p className="mt-2 text-xs text-muted-foreground">
             Basemap &copy; Protomaps &middot; Map data &copy; OpenStreetMap contributors
             {rows !== null && total > 0
-              ? ` · ${mappedRows.length.toLocaleString('en-PH')} of ${total.toLocaleString('en-PH')} matching facilities have registry coordinates and appear on the map`
-              : mappedCount > 0 && mappedCount < totalCount
-                ? ` · ${mappedCount.toLocaleString('en-PH')} of ${totalCount.toLocaleString('en-PH')} facilities have registry coordinates; the rest are searchable in the list`
+              ? ` · ${mappedTotal.toLocaleString('en-PH')} of ${total.toLocaleString('en-PH')} matching facilities have registry coordinates. The map shows ${mappedRows.length.toLocaleString('en-PH')} from the loaded results.`
+              : !intent && mappedCount > 0 && mappedCount < totalCount
+                ? ` · ${mappedCount.toLocaleString('en-PH')} of ${totalCount.toLocaleString('en-PH')} facilities have registry coordinates. You can find the rest in the list.`
                 : ''}
           </p>
         </div>

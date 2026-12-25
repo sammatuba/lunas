@@ -111,9 +111,13 @@
 :root {
   color-scheme: light;
   /* Map palette for @lunas/maps (hex: MapLibre paint cannot parse oklch). */
+  /* Cluster counts and the edges of pins stay white in both themes. */
+  --maps-cluster: #096767;
+  --maps-cluster-medium: #095252;
+  --maps-cluster-large: #073e3e;
   --maps-marker: #0d6565;
-  --maps-selected: #f59e0b;
-  --maps-user-location: #16a34a;
+  --maps-selected: #a34d00;
+  --maps-user-location: #15803d;
   --maps-overlay-background: #ffffff;
   --maps-overlay-foreground: #172525;
   --maps-overlay-border: #d7e2e0;
@@ -137,7 +141,7 @@
   --destructive: oklch(50% 0.2 27deg);
   --destructive-foreground: oklch(98.5% 0 0deg);
   --border: oklch(91% 0.008 195deg);
-  --input: oklch(62% 0.008 195deg);
+  --input: oklch(60% 0.008 195deg);
   --ring: var(--primary);
   --chart-1: oklch(64.6% 0.222 41.116deg);
   --chart-2: oklch(60% 0.118 184.704deg);
@@ -160,9 +164,6 @@
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --maps-marker: #2dd4bf;
-  --maps-selected: #fbbf24;
-  --maps-user-location: #4ade80;
   --maps-overlay-background: #1c2b2a;
   --maps-overlay-foreground: #e6f0ee;
   --maps-overlay-border: #334744;
@@ -186,7 +187,7 @@
   --destructive: oklch(68% 0.19 25deg);
   --destructive-foreground: oklch(14.5% 0 0deg);
   --border: oklch(30.5% 0.025 195deg);
-  --input: oklch(52% 0.02 195deg);
+  --input: oklch(59% 0.02 195deg);
   --ring: var(--primary);
   --chart-1: oklch(48.8% 0.243 264.376deg);
   --chart-2: oklch(69.6% 0.17 162.48deg);

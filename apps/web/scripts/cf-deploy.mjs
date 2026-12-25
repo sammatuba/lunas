@@ -16,6 +16,7 @@
 // object's size + .sha256 marker. No secrets live in this repository;
 // wrangler authenticates with its own OAuth token from XDG_CONFIG_HOME
 // (set by the invoking shell, see HANDOFF).
+
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -28,6 +29,7 @@ import {
 } from './cf-basemap-upload.mjs'
 import { outMatchesSiteUrl, readProductionSiteUrl } from './deploy-url-guard.mjs'
 import { getAccountId, r2ObjectMeta, r2PutSmallObject, readWranglerOAuthToken } from './r2-rest.mjs'
+import { checkPublicFiles } from './release-guard.mjs'
 
 const appDir = path.resolve(import.meta.dirname, '..')
 const outDir = path.join(appDir, 'out')
@@ -85,6 +87,7 @@ if (!outMatchesSiteUrl(outDir, productionSiteUrl)) {
 if (!existsSync(path.join(outDir, 'index.html'))) {
   fail('out/ has no export — run the build first (pnpm build)')
 }
+checkPublicFiles(outDir)
 if (!existsSync(basemapPath)) {
   fail(`missing basemap archive ${basemapPath} — postbuild should have staged it`)
 }

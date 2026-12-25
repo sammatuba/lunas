@@ -28,4 +28,8 @@ A bug or traffic spike on the MCP or OG worker cannot impact the static web dire
 
 ## Data provenance boundary
 
-All served data — web pages, Parquet, JSON-LD, `/llms.txt`, OG cards, and MCP tool responses — derives exclusively from receipted official captures verified by `packages/data-foundation`. Unrecorded claims (hours, current accreditation guarantees, inferred coordinates) are forbidden.
+Registry facts in web pages, directory responses, JSON-LD, `/llms.txt`, OG cards and MCP tools come from the official captures verified by `packages/data-foundation`. Unrecorded claims (hours, current accreditation guarantees, inferred coordinates) are forbidden. Each source link on a facility page uses the date of its own capture.
+
+The public `data/` directory holds only aggregate counts in `summary.json`. The web Worker reads a bundled index for bounded search requests. The full registry, index and Parquet files stay out of static assets. Facility pages and their sitemap remain public. The browser ranks nearby results locally and hands off only the destination when someone asks for directions.
+
+Area requests return map points with numeric slots. The browser sends the slots for one page in numeric order, without distances or a user's coordinates. The Worker allows up to 24 named nearby cards per page and budgets five such pages per minute per network address at each Cloudflare location. Shared connections can reach that limit together. Public facility pages can still be collected individually.
