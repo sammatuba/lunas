@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowRight, MapPin, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, MapPin, ShieldCheck } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next/types'
+import { DirectorySearchLink } from '@/components/DirectorySearchLink'
 import { JsonLd } from '@/components/JsonLd'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_GROUPS, categorySlugsOf, FACILITY_CATEGORIES } from '@/utilities/categories'
@@ -124,21 +125,21 @@ export default async function CategoryHubPage({ params }: Args) {
                 {matched.length.toLocaleString('en-PH')}
               </strong>{' '}
               facilities under {category.label} across{' '}
-              {regionBreakdown.length.toLocaleString('en-PH')} regions
-              {withCoords > 0
-                ? ` (${withCoords.toLocaleString('en-PH')} with recorded map coordinates)`
-                : ''}
-              . Contact any facility directly to confirm current services and accreditation before
+              {regionBreakdown.length.toLocaleString('en-PH')} regions.{' '}
+              {withCoords === 0
+                ? 'None have recorded map coordinates.'
+                : `The registry includes map coordinates for ${withCoords.toLocaleString('en-PH')} of them.`}{' '}
+              Contact any facility directly to confirm current services and accreditation before
               traveling.
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Button asChild size="sm">
-                <a href="/">
-                  Search &amp; filter all {matched.length.toLocaleString('en-PH')} on map
-                  <ArrowRight aria-hidden="true" />
-                </a>
-              </Button>
-              <Button asChild size="sm" variant="outline">
+              <DirectorySearchLink filter={{ by: 'category', slug: category.slug }} />
+              <Button
+                asChild
+                className="h-auto min-h-11 whitespace-normal py-2"
+                size="sm"
+                variant="outline"
+              >
                 <a href="/mcp-server">Query category &ldquo;{category.slug}&rdquo; via MCP</a>
               </Button>
             </div>
@@ -182,7 +183,7 @@ export default async function CategoryHubPage({ params }: Args) {
               {matched.length.toLocaleString('en-PH')} (ordered by record completeness)
             </span>
           </div>
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 wrap-anywhere md:grid-cols-2">
             {preview.map((facility) => (
               <li
                 className="flex flex-col justify-between gap-2 rounded-lg border border-border bg-card p-4 shadow-xs"

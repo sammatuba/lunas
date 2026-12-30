@@ -6,7 +6,7 @@ export const NAV_ITEMS = [
   { href: '/', label: 'Facilities' },
   { href: '/categories', label: 'Categories' },
   { href: '/mcp-server', label: 'MCP' },
-  { href: '/about', label: 'Data provenance' },
+  { href: '/about', label: 'Data provenance', compactLabel: 'Sources' },
 ] as const
 
 export const FOOTER_NAV_ITEMS = [

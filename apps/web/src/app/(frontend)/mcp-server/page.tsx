@@ -33,6 +33,7 @@ const MCP_TOOLS = [
 
 export default function McpServerPage() {
   const base = siteUrl()
+  const endpoint = new URL(MCP_ENDPOINT_URL)
 
   return (
     <main className="pb-24">
@@ -111,13 +112,17 @@ export default function McpServerPage() {
           <h2 className="mb-3 text-2xl font-semibold" id="clients-heading">
             Install in ChatGPT, Claude, Gemini &amp; MCP clients
           </h2>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="rounded-lg border border-border bg-card p-5 shadow-xs">
               <h3 className="font-semibold">Claude &amp; ChatGPT</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 Add a custom remote MCP connector pointing to{' '}
-                <code className="font-mono text-foreground">{MCP_ENDPOINT_URL}</code> with no
-                authentication. All 5 tools expose explicit read-only annotations (
+                <code className="font-mono wrap-anywhere text-foreground">
+                  {endpoint.origin}
+                  <wbr />
+                  {endpoint.pathname}
+                </code>{' '}
+                with no authentication. All 5 tools expose explicit read-only annotations (
                 <code className="font-mono">readOnlyHint: true</code>).
               </p>
             </div>
@@ -126,14 +131,16 @@ export default function McpServerPage() {
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                 Install the Lunas Gemini extension directly from GitHub:
               </p>
-              <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
-                gemini extensions install https://github.com/sammatuba/lunas
+              <pre className="mt-2 rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
+                gemini extensions install https://github.com
+                <wbr />
+                /sammatuba/lunas
               </pre>
             </div>
           </div>
           <div className="mt-4 rounded-lg border border-border bg-card p-5 shadow-xs">
             <h3 className="font-semibold">Generic MCP client config (JSON)</h3>
-            <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
+            <pre className="mt-2 rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
               {JSON.stringify(
                 {
                   mcpServers: {

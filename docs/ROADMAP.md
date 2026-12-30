@@ -6,6 +6,16 @@
 2. **Marketplace-ready MCP server (`apps/mcp`)** — Streamable HTTP JSON-RPC with mandatory MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), canonical `lunas.sammatuba.com` citation URLs in every result, alias-aware region/province matching, `list_categories` tool, `/health`, and `/.well-known/mcp/server-card.json` discovery. Packaging templates in `extensions/` for ChatGPT App Directory, Claude Connectors Directory, Gemini CLI Extensions, and the Official MCP Registry.
 3. **Programmatic SEO & AEO authority (`apps/web`)** — Indexable category hub pages (`/categories/[slug]`), regional hub pages (`/regions/[slug]`), MCP documentation page (`/mcp-server`), trust/policy pages (`/privacy`, `/terms`), upgraded `/llms.txt` + `/llms-full.txt`, and `ItemList` / `BreadcrumbList` / `CollectionPage` JSON-LD while staying cleanly inside Cloudflare Workers' 20,000-file asset budget.
 
+## Browser review on 2026-12-30
+
+At 320 pixels, long province names, contact details and setup commands fit the screen. The sticky header hides scrolled text and underlines the current page. The footer labels the theme selector and keeps the selection legible while the colors change. With browser storage blocked, the selection lasts until the next page loads.
+
+Search opens with the chosen region or category. Only groups with more than one category show a second row of filters. Each category shows how many facilities have coordinates. Seven categories in this release have none. With JavaScript off, visitors can follow category and region previews to a facility and expand its full record. Search and maps need JavaScript.
+
+On phones, the introduction opens under “What the registry shows” so the search field and location button fit on the first 320 × 740 screen. Directory links take visitors to the search field below the sticky header. The location button uses its visible text as its accessible name, including while the browser checks for a location.
+
+The browser tests covered 24 screen widths. Chromium and WebKit both passed the 320-pixel checks with scripts off. The screenshots are in `.local/verification/` under `lunas-browser-pass/` (18), `lunas-dark-pass/` (8), `lunas-phone-pass/` (13) and `lunas-search-pass/` (4). The country map still has faint coastlines and no place labels at its initial zoom.
+
 ## Browser review on 2026-12-25
 
 The mobile list and map switch clears the location button. Search shows a keyboard focus ring. The first map view waits for the camera and tiles before announcing that it loaded. The desktop map capture waits for the second search to fit its circles inside the frame. Category and facility captures wait for the map to load. The reuse notes on the About page wrap at the same width as the source notes.

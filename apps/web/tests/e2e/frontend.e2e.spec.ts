@@ -105,6 +105,224 @@ function haversineKmForTest(latA: number, lonA: number, latB: number, lonB: numb
 
 const complete = pickFullyRecordedFacility()
 
+test.describe('small screens and optional browser features', () => {
+  test.use({ viewport: { width: 320, height: 740 } })
+
+  async function expectPhoneWidth(page: Page) {
+    // A mobile browser can increase innerWidth to fit overflowing contents.
+    // Compare against the requested viewport, not the expanded layout width.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBeLessThanOrEqual(320)
+  }
+
+  test('search and location fit the first phone screen with the registry introduction available', async ({
+    page,
+  }) => {
+    await page.goto(BASE_URL)
+    await expectPhoneWidth(page)
+    const search = page.getByLabel('Search by name, city, or province')
+    const locate = page.getByRole('button', { name: 'Facilities near me', exact: true })
+    await expect(locate).toHaveText('Facilities near me')
+    await expect(search).toBeInViewport({ ratio: 1 })
+    await expect(locate).toBeInViewport({ ratio: 1 })
+    const intro = page.getByText(/Search hospitals and clinics listed by the Department of Health/)
+    await expect(intro.filter({ visible: true })).toHaveCount(0)
+    await page.locator('summary').filter({ hasText: 'What the registry shows' }).click()
+    await expect(intro.filter({ visible: true })).toHaveCount(1)
+  })
+
+  test('directory links fit a phone and retain the category count', async ({ page }) => {
+    test.setTimeout(180_000)
+    for (const [route, label, href] of [
+      ['/regions', 'Search the directory', '/#directory'],
+      ['/regions/ncr', 'Search this region', '/?region=ncr#directory'],
+      ['/categories', 'Search the directory', '/#directory'],
+      ['/categories/hospital', 'Search this category', '/?category=hospital#directory'],
+    ] as const) {
+      await page.goto(BASE_URL + route)
+      await expectPhoneWidth(page)
+      const link = page.getByRole('link', { name: label, exact: true })
+      await expect(link).toHaveAttribute('href', href)
+      expect(await link.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
+        44,
+      )
+    }
+    const hospitals = facilities.filter((facility) =>
+      categorySlugsOf(facility).includes('hospital'),
+    )
+    const count = hospitals.length
+    const mapped = hospitals.filter((row) => row.latitude !== null && row.longitude !== null).length
+    await expect(page.locator('main')).toContainText(`map coordinates for ${enPH(mapped)}`)
+    await page.getByRole('link', { name: 'Search this category' }).click()
+    await expect(
+      page.getByText(`Matches ${enPH(count)} of ${enPH(TOTAL)} facilities.`),
+    ).toBeVisible()
+    const search = page.getByLabel('Search by name, city, or province')
+    await expect(search).toBeInViewport({ ratio: 1 })
+    await expect(page.locator('main h1')).not.toBeInViewport()
+    const header = page.locator('body > header')
+    const background = await page
+      .locator('body')
+      .evaluate((el) => getComputedStyle(el).backgroundColor)
+    await expect(header).toHaveCSS('background-color', background)
+    const headerBottom = await header.evaluate((el) => el.getBoundingClientRect().bottom)
+    await expect(page.getByRole('button', { name: /^Hospitals?\b/, pressed: true })).toHaveCount(1)
+    await expect(page.getByRole('group', { name: 'Hospitals categories' })).toHaveCount(0)
+    expect(await search.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+      headerBottom,
+    )
+    await expect(
+      page.getByRole('region', { name: 'Facility list' }).locator('li').first(),
+    ).toBeVisible()
+    await expectPhoneWidth(page)
+    const nav = page.getByRole('navigation', { name: 'Primary' })
+    await expect(nav.getByRole('link')).toHaveCount(4)
+    const currentPage = nav.locator('a[aria-current="page"]')
+    await expect(currentPage).toHaveAttribute('href', '/')
+    await expect(currentPage).toHaveCSS('text-decoration-line', 'underline')
+    expect(
+      await page
+        .locator('main dl')
+        .first()
+        .locator('dt, dd')
+        .evaluateAll((nodes) => nodes.every((node) => node.scrollWidth <= node.clientWidth)),
+    ).toBe(true)
+  })
+
+  test('a category without coordinates opens the filtered list', async ({ page }) => {
+    const mapped = new Set(
+      facilities
+        .filter((row) => row.latitude !== null && row.longitude !== null)
+        .flatMap(categorySlugsOf),
+    )
+    const category = summary.groups
+      .flatMap((group) => group.categories)
+      .find(({ slug, count }) => count > 0 && !mapped.has(slug))
+    if (!category) throw new Error('the registry has no category without coordinates')
+    await page.goto(`${BASE_URL}/categories/${category.slug}`)
+    await expect(page.getByText(/None have recorded map coordinates/)).toBeVisible()
+    await page.getByRole('link', { name: 'Search this category' }).click()
+    await expect(
+      page.getByText(`Matches ${enPH(category.count)} of ${enPH(TOTAL)} facilities.`),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Facility list' }).locator('li').first(),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('region', { name: 'Facility map', includeHidden: true }),
+    ).toContainText(`0 of ${enPH(category.count)} matching facilities have registry coordinates`)
+  })
+
+  test('province names, code samples and expanded contact details wrap', async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.goto(`${BASE_URL}/regions/ncr`)
+    await expectPhoneWidth(page)
+    const longest = facilities
+      .filter((row) => row.region.includes('(NCR)'))
+      .reduce((best, row) => (row.province.length > best.length ? row.province : best), '')
+    const province = page.locator('main dt').filter({ hasText: longest })
+    await expect(province).toHaveText(longest)
+    await expect(province).toBeVisible()
+    expect(
+      await province.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true)
+    await page.goto(`${BASE_URL}/mcp-server`)
+    await expectPhoneWidth(page)
+    const samples = page.locator('main pre')
+    await expect(samples.first()).toBeVisible()
+    await expect(samples.first()).toHaveText(
+      'gemini extensions install https://github.com/sammatuba/lunas',
+    )
+    const config = JSON.parse(await samples.last().innerText())
+    await expect(page.locator('main code').first()).toHaveText(config.mcpServers.lunas.url)
+    expect(
+      await samples.evaluateAll((nodes) => nodes.every((el) => el.scrollWidth <= el.clientWidth)),
+    ).toBe(true)
+    await page.goto(`${BASE_URL}/about`)
+    await expectPhoneWidth(page)
+    await page.goto(`${BASE_URL}/facilities/${encodeURIComponent(complete.facilityId)}`)
+    await page.locator('summary').filter({ hasText: 'Full registry record' }).click()
+    await expect(page.locator('details dl')).toBeVisible()
+    await expectPhoneWidth(page)
+    expect(
+      await page
+        .locator('details dd')
+        .evaluateAll((nodes) => nodes.every((node) => node.scrollWidth <= node.clientWidth + 1)),
+    ).toBe(true)
+  })
+
+  test.describe('without JavaScript', () => {
+    test.use({ javaScriptEnabled: false })
+    for (const route of ['/categories/hospital', '/regions/ncr']) {
+      test(`read a record through ${route} without interactive search`, async ({ page }) => {
+        await page.goto(BASE_URL)
+        await expect(page.locator('html')).toHaveCSS('opacity', '1')
+        await expect(page.getByLabel('Search by name, city, or province')).toBeHidden()
+        await expect(page.locator('footer [data-slot="select-trigger"]')).toBeHidden()
+        await expect(page.locator('footer').getByText('Theme', { exact: true })).toBeHidden()
+        const index = route.slice(0, route.lastIndexOf('/'))
+        const browse = page.locator(`main noscript a[href="${index}"]`)
+        await expect(browse).toBeInViewport({ ratio: 1 })
+        await browse.click()
+        const directoryLink = page.locator('main a[data-requires-js]')
+        await expect(directoryLink).toHaveAttribute('href', '/#directory')
+        await expect(directoryLink).toBeHidden()
+        await page.locator(`main a[href="${route}"]`).first().click()
+        await expect(directoryLink).toHaveAttribute('href', /^\/\?.+#directory$/)
+        await expect(directoryLink).toBeHidden()
+        await page.locator('main a[href^="/facilities/"]').first().click()
+        await expect(page.locator('html')).toHaveCSS('opacity', '1')
+        await page.locator('summary').filter({ hasText: 'Full registry record' }).click()
+        await expect(page.locator('details').getByText('Address', { exact: true })).toBeVisible()
+      })
+    }
+  })
+
+  test('theme follows the system and remains selectable with storage denied', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('Storage denied', 'SecurityError')
+        },
+      })
+    })
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.goto(`${BASE_URL}/about`)
+    const root = page.locator('html')
+    const select = page.getByRole('combobox', { name: 'Theme', exact: true })
+    const label = page.locator('footer').getByText('Theme', { exact: true })
+    await expect(label).toBeVisible()
+    const expectThemeValue = async (value: string) => {
+      await expect(select).toHaveText(value)
+      // The footer inverts its colors immediately, including during a theme change.
+      expect(await select.evaluate((el) => getComputedStyle(el).color)).toBe(
+        await label.evaluate((el) => getComputedStyle(el).color),
+      )
+    }
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+    await expectThemeValue('Auto')
+    await select.click()
+    await page.getByRole('option', { name: 'Light' }).click()
+    await expect(root).toHaveAttribute('data-theme', 'light')
+    await expectThemeValue('Light')
+    expect(
+      await page.locator('body > header').evaluate((header) => getComputedStyle(header).color),
+    ).toBe(await page.locator('body').evaluate((body) => getComputedStyle(body).color))
+    await select.click()
+    await page.getByRole('option', { name: 'Auto' }).click()
+    await expect(root).toHaveAttribute('data-theme', 'dark')
+    await expectThemeValue('Auto')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await expect(root).toHaveAttribute('data-theme', 'light')
+    await expectThemeValue('Auto')
+    expect(errors).toEqual([])
+  })
+})
+
 test.describe('static data plane', () => {
   test('serves counts and eight cards without a raw dataset', async ({ page }) => {
     const summaryResponse = await page.request.get(`${BASE_URL}/data/summary.json`)
@@ -270,7 +488,7 @@ test.describe('discovery (paged search)', () => {
     const toggle = page.getByRole('group', { name: 'Switch between list and map' })
     const mobile = (page.viewportSize()?.width ?? 0) < 1024
     if (mobile) {
-      const location = page.getByRole('button', { name: 'Nearest facilities to me' })
+      const location = page.getByRole('button', { name: 'Facilities near me', exact: true })
       await expect(location).toBeVisible()
       await expect(toggle).toBeVisible()
       const status = page.locator('section[aria-label="Facility discovery"] > p[aria-live]')
@@ -419,7 +637,7 @@ test.describe('discovery (paged search)', () => {
     expect(offsets.at(-1)).toBe(0)
   })
 
-  test('a region hub links to a map filtered to the same facility count', async ({ page }) => {
+  test('a region hub links to a search filtered to the same facility count', async ({ page }) => {
     test.setTimeout(180_000)
     // The registry records this region under two spellings.
     const count = facilities.filter((facility) =>
@@ -432,7 +650,7 @@ test.describe('discovery (paged search)', () => {
     await page.goto(`${BASE_URL}/regions/calabarzon`)
     await expect(page.locator('main').getByText(enPH(count), { exact: true })).toBeVisible()
 
-    await page.getByRole('link', { name: /explore calabarzon on map/i }).click()
+    await page.getByRole('link', { name: 'Search this region' }).click()
     await expect(page.getByLabel('Region', { exact: true })).toHaveValue('calabarzon')
     await expect(
       page.getByText(new RegExp(`Matches ${enPH(count)} of ${enPH(TOTAL)} facilities\\.`)),
@@ -462,7 +680,7 @@ test.describe('discovery (paged search)', () => {
         }))
         .sort((a, b) => a.km - b.km)[0]!
       await page.goto(BASE_URL)
-      await page.getByRole('button', { name: /nearest facilities to me/i }).click()
+      await page.getByRole('button', { name: 'Facilities near me', exact: true }).click()
       await page.getByRole('button', { name: /^filters/i }).click()
       await page.getByLabel('Ownership', { exact: true }).selectOption('Government')
       const list = page.getByRole('region', { name: 'Facility list' })
@@ -485,10 +703,11 @@ test.describe('discovery (paged search)', () => {
       })
 
       await page.goto(BASE_URL)
-      await page.getByRole('button', { name: /nearest facilities to me/i }).click()
+      await page.getByRole('button', { name: 'Facilities near me', exact: true }).click()
       await expect(page.getByText(/distances are ranked in your browser/i)).toBeVisible({
         timeout: 120_000,
       })
+      await expect(page.locator('#locate-me')).toHaveAccessibleName('Showing facilities near you')
 
       const list = page.getByRole('region', { name: 'Facility list' })
       await expect(list.locator('li').first()).toBeVisible({ timeout: 60_000 })
@@ -527,10 +746,29 @@ test.describe('discovery (paged search)', () => {
       expect(coordinateLeak).toHaveLength(0)
     })
 
+    test('announces the visible label while waiting for location permission', async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'geolocation', {
+          value: {
+            getCurrentPosition() {
+              // Leave both callbacks pending while the permission prompt is open.
+            },
+          },
+        })
+      })
+      await page.goto(BASE_URL)
+      const locate = page.locator('#locate-me')
+      await locate.click()
+      await expect(locate).toBeDisabled()
+      await expect(locate).toHaveText('Locating…')
+      await expect(locate).toHaveAccessibleName('Locating…')
+    })
+
     test('degrades gracefully when location permission is denied', async ({ page }) => {
       await page.goto(BASE_URL)
-      await page.getByRole('button', { name: /nearest facilities to me/i }).click()
+      await page.getByRole('button', { name: 'Facilities near me', exact: true }).click()
       await expect(page.getByText(/location was not available/i)).toBeVisible({ timeout: 15_000 })
+      await expect(page.locator('#locate-me')).toHaveAccessibleName('Facilities near me')
     })
   })
 })
@@ -676,7 +914,7 @@ test.describe('animal bite center discovery (ported abc coverage)', () => {
 
     await page.goto(BASE_URL)
     await openBiteCategory(page)
-    await page.getByRole('button', { name: /nearest facilities to me/i }).click()
+    await page.getByRole('button', { name: 'Facilities near me', exact: true }).click()
     await expect(page.getByText(/distances are ranked in your browser/i)).toBeVisible({
       timeout: 120_000,
     })
@@ -730,7 +968,7 @@ test.describe('facility detail pages (prerendered)', () => {
         `tel:${complete.phone}`,
       )
     }
-    await page.getByRole('button', { name: 'Full registry record' }).click()
+    await page.locator('summary').filter({ hasText: 'Full registry record' }).click()
     const fullRecord = detailSection.locator('dl').nth(1)
     await expect(fullRecord.getByText('Address').locator('..')).toContainText(complete.address)
 

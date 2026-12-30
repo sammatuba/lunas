@@ -17,7 +17,6 @@ import React from 'react'
 import { FacilityLocationMap } from '@/components/FacilityLocationMap'
 import { JsonLd } from '@/components/JsonLd'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { categoryLabel, categorySlugsOf } from '@/utilities/categories'
 import { loadFacilityProfiles } from '@/utilities/facilityProfiles'
 import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
@@ -40,6 +39,10 @@ export async function generateStaticParams(): Promise<Array<{ facilityId: string
   const registry = await loadFacilityRegistry()
   return registry.facilities.map((facility) => ({ facilityId: facility.facilityId }))
 }
+
+// Stack labels above values until a second column can hold contact details.
+const recordRowClass =
+  'grid grid-cols-1 gap-0.5 min-[28rem]:grid-cols-[9rem_minmax(0,1fr)] min-[28rem]:gap-2'
 
 const captureDate = new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' })
 
@@ -149,7 +152,7 @@ export default async function FacilityDetailPage({ params }: Args) {
   const profile = loadFacilityProfiles().get(decodedFacilityId) ?? null
 
   return (
-    <main className="container pb-24 pt-8">
+    <main className="container wrap-anywhere pb-24 pt-8">
       <JsonLd data={buildFacilityJsonLd(facility, base)} />
       <JsonLd
         data={buildBreadcrumbJsonLd(
@@ -230,7 +233,7 @@ export default async function FacilityDetailPage({ params }: Args) {
         </p>
       </header>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
         <section aria-labelledby="facility-details-heading">
           <h2 className="mb-3 text-lg font-semibold" id="facility-details-heading">
             Registry record
@@ -242,9 +245,9 @@ export default async function FacilityDetailPage({ params }: Args) {
           {facility.serviceCapability !== null ||
           facility.bedCapacity !== null ||
           facility.phone ? (
-            <dl className="grid gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs [&_dd]:min-w-0 [&_dd]:break-words">
+            <dl className="grid gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs">
               {facility.serviceCapability !== null ? (
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">Service capability</dt>
                   <dd>
                     {facility.serviceCapability}
@@ -253,7 +256,7 @@ export default async function FacilityDetailPage({ params }: Args) {
                 </div>
               ) : null}
               {facility.bedCapacity !== null ? (
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">Bed capacity</dt>
                   <dd>
                     {facility.bedCapacity}
@@ -262,14 +265,14 @@ export default async function FacilityDetailPage({ params }: Args) {
                 </div>
               ) : null}
               {facility.phone ? (
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">Phone</dt>
                   <dd>
                     <a
-                      className="inline-flex items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
+                      className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
                       href={`tel:${facility.phone}`}
                     >
-                      <Phone aria-hidden="true" className="size-4" />
+                      <Phone aria-hidden="true" className="size-4 shrink-0" />
                       {facility.phone}
                     </a>
                     <PhilHealthNote>{philHealthNote(facility, 'phone')}</PhilHealthNote>
@@ -287,7 +290,7 @@ export default async function FacilityDetailPage({ params }: Args) {
               <ul className="mt-3 flex flex-wrap gap-2">
                 {accreditations.map((accreditation) => (
                   <li
-                    className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1"
+                    className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-2xl border border-border px-3 py-1"
                     key={`${accreditation.label}-${accreditation.expiry}`}
                   >
                     <span className="font-medium">{accreditation.label}</span>
@@ -304,18 +307,18 @@ export default async function FacilityDetailPage({ params }: Args) {
               </p>
             </div>
           ) : null}
-          <Collapsible className="mt-3">
-            <CollapsibleTrigger className="group inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+          <details className="group mt-3">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
               Full registry record
               <ChevronDown
                 aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-data-[state=open]:rotate-180"
+                className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
               />
-            </CollapsibleTrigger>
-            <CollapsibleContent className="data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-top-1">
-              <dl className="mt-2 grid gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs [&_dd]:min-w-0 [&_dd]:break-words">
+            </summary>
+            <div>
+              <dl className="mt-2 grid gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs">
                 {facility.serviceCapability !== null ? (
-                  <div className="grid grid-cols-[9rem_1fr] gap-2">
+                  <div className={recordRowClass}>
                     <dt className="text-muted-foreground">Service capability</dt>
                     <dd>
                       {facility.serviceCapability}
@@ -326,7 +329,7 @@ export default async function FacilityDetailPage({ params }: Args) {
                   </div>
                 ) : null}
                 {facility.bedCapacity !== null ? (
-                  <div className="grid grid-cols-[9rem_1fr] gap-2">
+                  <div className={recordRowClass}>
                     <dt className="text-muted-foreground">Bed capacity</dt>
                     <dd>
                       {facility.bedCapacity}
@@ -334,44 +337,44 @@ export default async function FacilityDetailPage({ params }: Args) {
                     </dd>
                   </div>
                 ) : null}
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">Address</dt>
                   <dd>
                     {facility.address || 'Not recorded'}
                     <PhilHealthNote>{philHealthNote(facility, 'address')}</PhilHealthNote>
                   </dd>
                 </div>
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">Barangay</dt>
                   <dd>{facility.barangay || 'Not recorded'}</dd>
                 </div>
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">City / Municipality</dt>
                   <dd>
                     {facility.cityMunicipality || 'Not recorded'}
                     <PhilHealthNote>{philHealthNote(facility, 'cityMunicipality')}</PhilHealthNote>
                   </dd>
                 </div>
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">Province</dt>
                   <dd>
                     {facility.province || 'Not recorded'}
                     <PhilHealthNote>{philHealthNote(facility, 'province')}</PhilHealthNote>
                   </dd>
                 </div>
-                <div className="grid grid-cols-[9rem_1fr] gap-2">
+                <div className={recordRowClass}>
                   <dt className="text-muted-foreground">Region</dt>
                   <dd>{facility.region || 'Not recorded'}</dd>
                 </div>
                 {facility.phone ? (
-                  <div className="grid grid-cols-[9rem_1fr] gap-2">
+                  <div className={recordRowClass}>
                     <dt className="text-muted-foreground">Phone</dt>
                     <dd>
                       <a
-                        className="inline-flex items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
+                        className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
                         href={`tel:${facility.phone}`}
                       >
-                        <Phone aria-hidden="true" className="size-4" />
+                        <Phone aria-hidden="true" className="size-4 shrink-0" />
                         {facility.phone}
                       </a>
                       <PhilHealthNote>{philHealthNote(facility, 'phone')}</PhilHealthNote>
@@ -379,15 +382,15 @@ export default async function FacilityDetailPage({ params }: Args) {
                   </div>
                 ) : null}
                 {facility.email ? (
-                  <div className="grid grid-cols-[9rem_1fr] gap-2">
+                  <div className={recordRowClass}>
                     <dt className="text-muted-foreground">Email</dt>
                     <dd>
                       <a
-                        className="inline-flex items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
+                        className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
                         href={`mailto:${facility.email}`}
                         rel="nofollow"
                       >
-                        <Mail aria-hidden="true" className="size-4" />
+                        <Mail aria-hidden="true" className="size-4 shrink-0" />
                         {facility.email}
                       </a>
                       <PhilHealthNote>{philHealthNote(facility, 'email')}</PhilHealthNote>
@@ -395,30 +398,30 @@ export default async function FacilityDetailPage({ params }: Args) {
                   </div>
                 ) : null}
                 {facility.website ? (
-                  <div className="grid grid-cols-[9rem_1fr] gap-2">
+                  <div className={recordRowClass}>
                     <dt className="text-muted-foreground">Website</dt>
                     <dd>
                       <a
-                        className="inline-flex items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
+                        className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
                         href={facility.website}
                         rel="nofollow noreferrer"
                         target="_blank"
                       >
-                        <Globe aria-hidden="true" className="size-4" />
+                        <Globe aria-hidden="true" className="size-4 shrink-0" />
                         {facility.website}
                       </a>
                     </dd>
                   </div>
                 ) : null}
                 {facility.accreditationExpiries ? (
-                  <div className="grid grid-cols-[9rem_1fr] gap-2">
+                  <div className={recordRowClass}>
                     <dt className="text-muted-foreground">Accreditation validity</dt>
                     <dd>{facility.accreditationExpiries}</dd>
                   </div>
                 ) : null}
               </dl>
-            </CollapsibleContent>
-          </Collapsible>
+            </div>
+          </details>
 
           <div className="mt-4 flex max-w-prose items-start gap-1.5 text-xs text-muted-foreground">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -469,12 +472,17 @@ export default async function FacilityDetailPage({ params }: Args) {
             Location
           </h2>
           {hasCoordinates && latitude !== null && longitude !== null ? (
-            <FacilityLocationMap
-              facilityId={facility.facilityId}
-              latitude={latitude}
-              longitude={longitude}
-              name={facility.name}
-            />
+            <>
+              <noscript>Enable JavaScript to load the map.</noscript>
+              <div data-requires-js="">
+                <FacilityLocationMap
+                  facilityId={facility.facilityId}
+                  latitude={latitude}
+                  longitude={longitude}
+                  name={facility.name}
+                />
+              </div>
+            </>
           ) : (
             <p className="flex items-start gap-2 rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
               Map location unavailable &mdash; the registry records no coordinates for this

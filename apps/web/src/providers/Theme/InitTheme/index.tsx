@@ -1,50 +1,20 @@
-import Script from 'next/script'
 import React from 'react'
+import { darkMediaQuery, themeLocalStorageKey } from '../shared'
 
-import { defaultTheme, themeLocalStorageKey } from '../ThemeSelector/types'
-
-export const InitTheme: React.FC = () => {
-  return (
-    // eslint-disable-next-line @next/next/no-before-interactive-script-outside-document
-    <Script
-      dangerouslySetInnerHTML={{
-        __html: `
-  (function () {
-    function getImplicitPreference() {
-      var mediaQuery = '(prefers-color-scheme: dark)'
-      var mql = window.matchMedia(mediaQuery)
-      var hasImplicitPreference = typeof mql.matches === 'boolean'
-
-      if (hasImplicitPreference) {
-        return mql.matches ? 'dark' : 'light'
-      }
-
-      return null
-    }
-
-    function themeIsValid(theme) {
-      return theme === 'light' || theme === 'dark'
-    }
-
-    var themeToSet = '${defaultTheme}'
-    var preference = window.localStorage.getItem('${themeLocalStorageKey}')
-
-    if (themeIsValid(preference)) {
-      themeToSet = preference
-    } else {
-      var implicitPreference = getImplicitPreference()
-
-      if (implicitPreference) {
-        themeToSet = implicitPreference
-      }
-    }
-
-    document.documentElement.setAttribute('data-theme', themeToSet)
-  })();
-  `,
-      }}
-      id="theme-script"
-      strategy="beforeInteractive"
-    />
-  )
-}
+// Apply the palette before first paint. The default CSS remains readable if
+// the script never runs. Storage is optional, even when scripting is on.
+export const InitTheme: React.FC = () => (
+  <script
+    dangerouslySetInnerHTML={{
+      __html: `(function () {
+        var theme;
+        try { theme = window.localStorage.getItem('${themeLocalStorageKey}'); } catch {}
+        if (theme !== 'dark' && theme !== 'light') {
+          theme = window.matchMedia('${darkMediaQuery}').matches ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      })();`,
+    }}
+    id="theme-script"
+  />
+)

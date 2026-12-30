@@ -1,5 +1,6 @@
 import { ArrowRight, MapPin } from 'lucide-react'
 import type { Metadata } from 'next/types'
+import { DirectorySearchLink } from '@/components/DirectorySearchLink'
 import { JsonLd } from '@/components/JsonLd'
 import { Button } from '@/components/ui/button'
 import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
@@ -48,13 +49,8 @@ export default async function RegionsIndexPage() {
               NHFR and PhilHealth records.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild size="sm">
-                <a href="/">
-                  Search interactively on map
-                  <ArrowRight aria-hidden="true" />
-                </a>
-              </Button>
-              <Button asChild size="sm" variant="outline">
+              <DirectorySearchLink />
+              <Button asChild className="min-h-11" size="sm" variant="outline">
                 <a href="/categories">Browse by care category</a>
               </Button>
             </div>

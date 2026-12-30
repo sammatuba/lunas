@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   await shot(page, 'desktop-01-landing-featured', { fullPage: false })
   await showDiscovery(page, 'Featured facilities')
   await shot(page, 'desktop-01c-featured-cards', { fullPage: false })
-  const guidance = page.getByRole('button', { name: /what do hospital levels mean/i })
+  const guidance = page.locator('summary').filter({ hasText: /what do hospital levels mean/i })
   await guidance.click()
   await guidance.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }))
   await page.waitForTimeout(500)
@@ -233,7 +233,7 @@ async function main(): Promise<void> {
   const geoPage = await geoDesktop.newPage()
   watchPage(geoPage, 'desktop-geo')
   await geoPage.goto(BASE_URL, { waitUntil: 'load' })
-  await geoPage.getByRole('button', { name: /nearest facilities to me/i }).click()
+  await geoPage.getByRole('button', { name: 'Facilities near me', exact: true }).click()
   await geoPage.getByText(/distances are ranked in your browser/i).waitFor()
   await geoPage
     .getByRole('region', { name: 'Facility list' })

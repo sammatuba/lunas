@@ -1,5 +1,6 @@
 import { ArrowRight, Layers, MapPin, Terminal } from 'lucide-react'
 import type { Metadata } from 'next/types'
+import { DirectorySearchLink } from '@/components/DirectorySearchLink'
 import { JsonLd } from '@/components/JsonLd'
 import { Button } from '@/components/ui/button'
 import { CATEGORY_GROUPS, FACILITY_CATEGORIES } from '@/utilities/categories'
@@ -44,19 +45,14 @@ export default function CategoriesIndexPage() {
               several categories when recorded on multiple lists.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild size="sm">
-                <a href="/">
-                  Open interactive map &amp; search
-                  <ArrowRight aria-hidden="true" />
-                </a>
-              </Button>
-              <Button asChild size="sm" variant="outline">
+              <DirectorySearchLink />
+              <Button asChild className="min-h-11" size="sm" variant="outline">
                 <a href="/regions">
                   <MapPin aria-hidden="true" />
                   Browse by region
                 </a>
               </Button>
-              <Button asChild size="sm" variant="outline">
+              <Button asChild className="min-h-11" size="sm" variant="outline">
                 <a href="/mcp-server">
                   <Terminal aria-hidden="true" />
                   Query via MCP

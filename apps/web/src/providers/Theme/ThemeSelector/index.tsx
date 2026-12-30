@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React from 'react'
 import {
   Select,
   SelectContent,
@@ -9,41 +9,37 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useTheme } from '..'
-import type { Theme } from './types'
-import { themeLocalStorageKey } from './types'
+import { themeIsValid } from '../types'
 
 export const ThemeSelector: React.FC = () => {
-  const { setTheme } = useTheme()
-  const [value, setValue] = useState('')
+  const { preference, setTheme } = useTheme()
 
-  const onThemeChange = (themeToSet: Theme & 'auto') => {
-    if (themeToSet === 'auto') {
-      setTheme(null)
-      setValue('auto')
-    } else {
-      setTheme(themeToSet)
-      setValue(themeToSet)
-    }
+  const onThemeChange = (value: string) => {
+    if (value === 'auto') setTheme(null)
+    else if (themeIsValid(value)) setTheme(value)
   }
 
-  React.useEffect(() => {
-    const preference = window.localStorage.getItem(themeLocalStorageKey)
-    setValue(preference ?? 'auto')
-  }, [])
-
   return (
-    <Select onValueChange={onThemeChange} value={value}>
-      <SelectTrigger
-        aria-label="Select a theme"
-        className="w-auto bg-transparent gap-2 pl-0 md:pl-3 border-none"
+    <div className="flex shrink-0 items-center gap-2" data-requires-js="">
+      <label className="text-sm font-medium" htmlFor="footer-theme">
+        Theme
+      </label>
+      <Select
+        onValueChange={onThemeChange}
+        value={preference === undefined ? '' : (preference ?? 'auto')}
       >
-        <SelectValue placeholder="Theme" />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="auto">Auto</SelectItem>
-        <SelectItem value="light">Light</SelectItem>
-        <SelectItem value="dark">Dark</SelectItem>
-      </SelectContent>
-    </Select>
+        <SelectTrigger
+          className="w-24 gap-2 border-background/70 bg-transparent text-background transition-shadow data-[placeholder]:text-background focus-visible:ring-background focus-visible:ring-offset-foreground"
+          id="footer-theme"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="auto">Auto</SelectItem>
+          <SelectItem value="light">Light</SelectItem>
+          <SelectItem value="dark">Dark</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
   )
 }

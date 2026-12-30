@@ -25,12 +25,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FacilityCard } from '@/components/FacilityCard'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import {
-  type CategoryGroupId,
-  categoryGroup,
-  categoryLabel,
-  FACILITY_CATEGORIES,
-} from '@/utilities/categories'
+import { type CategoryGroupId, categoryGroup, FACILITY_CATEGORIES } from '@/utilities/categories'
 import { type RegistrySummary } from '@/utilities/discoveryData'
 import {
   DirectoryBusy,
@@ -501,6 +496,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
 
   const focusBounds = locatedBounds ?? scopeBounds
 
+  const selectedGroup = summary?.groups.find((group) => group.slug === filters.group)
   const totals = summary?.totals ?? null
   const totalCount = totals?.facilities ?? 0
   const mappedCount = totals?.withCoordinates ?? 0
@@ -610,7 +606,6 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             Or use your location
           </span>
           <Button
-            aria-label="Nearest facilities to me"
             className="h-12 w-full"
             disabled={geoStatus === 'locating'}
             id="locate-me"
@@ -629,8 +624,7 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
         </div>
       </div>
 
-      {/* Category browser: group row always visible; picking a group reveals
-          its specific categories. Counts come from the prerendered summary. */}
+      {/* Only show a second row when it can narrow the selected group. */}
       <div className="mb-4">
         <div aria-label="Browse by category" className="flex flex-wrap gap-2 pb-1" role="group">
           <button
@@ -665,35 +659,28 @@ export function FacilityDiscovery({ registryBuiltAt, summary }: FacilityDiscover
             )
           })}
         </div>
-        {filters.group !== 'all' ? (
+        {selectedGroup && selectedGroup.categories.length > 1 ? (
           <div
-            aria-label={`${
-              summary?.groups.find((group) => group.slug === filters.group)?.label ?? filters.group
-            } categories`}
+            aria-label={`${selectedGroup.label} categories`}
             className="mt-2 flex flex-wrap gap-2 pb-1"
             role="group"
           >
-            {FACILITY_CATEGORIES.filter((category) => category.group === filters.group).map(
-              (category) => {
-                const active = filters.category === category.slug
-                const count = summary?.groups
-                  .find((group) => group.slug === filters.group)
-                  ?.categories.find((entry) => entry.slug === category.slug)?.count
-                return (
-                  <button
-                    aria-pressed={active}
-                    className={chipClass(active)}
-                    key={category.slug}
-                    onClick={() => selectCategory(category.slug)}
-                    type="button"
-                  >
-                    {active ? <Check aria-hidden="true" className="size-4" /> : null}
-                    {categoryLabel(category.slug)}
-                    {count !== undefined ? <span>{count.toLocaleString('en-PH')}</span> : null}
-                  </button>
-                )
-              },
-            )}
+            {selectedGroup.categories.map((category) => {
+              const active = filters.category === category.slug
+              return (
+                <button
+                  aria-pressed={active}
+                  className={chipClass(active)}
+                  key={category.slug}
+                  onClick={() => selectCategory(category.slug)}
+                  type="button"
+                >
+                  {active ? <Check aria-hidden="true" className="size-4" /> : null}
+                  {category.label}
+                  <span>{category.count.toLocaleString('en-PH')}</span>
+                </button>
+              )
+            })}
           </div>
         ) : null}
       </div>

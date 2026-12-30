@@ -75,7 +75,7 @@ export function FacilityCard({
   const body = (
     <>
       <span className="flex items-start justify-between gap-2">
-        <span className="font-semibold leading-snug">{facility.name}</span>
+        <span className="wrap-anywhere font-semibold leading-snug">{facility.name}</span>
         {isSelected ? (
           <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
             <CircleCheck aria-hidden="true" className="size-3.5" />

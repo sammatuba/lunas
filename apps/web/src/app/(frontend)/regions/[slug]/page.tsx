@@ -1,6 +1,7 @@
-import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next/types'
+import { DirectorySearchLink } from '@/components/DirectorySearchLink'
 import { JsonLd } from '@/components/JsonLd'
 import { Button } from '@/components/ui/button'
 import { categoryLabel, categorySlugsOf, FACILITY_CATEGORIES } from '@/utilities/categories'
@@ -128,13 +129,8 @@ export default async function RegionHubPage({ params }: Args) {
               cities and {categories.length} care categories.
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Button asChild size="sm">
-                <a href={`/?region=${encodeURIComponent(region.slug)}`}>
-                  Explore {region.shortLabel} on map
-                  <ArrowRight aria-hidden="true" />
-                </a>
-              </Button>
-              <Button asChild size="sm" variant="outline">
+              <DirectorySearchLink filter={{ by: 'region', slug: region.slug }} />
+              <Button asChild className="min-h-11" size="sm" variant="outline">
                 <a href="/categories">Browse all care categories</a>
               </Button>
             </div>
@@ -168,13 +164,13 @@ export default async function RegionHubPage({ params }: Args) {
             <h2 className="mb-4 text-xl font-semibold" id="region-provinces-heading">
               Recorded provinces &amp; cities
             </h2>
-            <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {provinces.slice(0, 24).map((province) => (
                 <div
                   className="flex items-baseline justify-between gap-3 rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm"
                   key={province.name}
                 >
-                  <dt className="truncate font-medium">{province.name}</dt>
+                  <dt className="wrap-anywhere font-medium">{province.name}</dt>
                   <dd className="shrink-0 font-semibold tabular-nums text-muted-foreground">
                     {province.count.toLocaleString('en-PH')}
                   </dd>
@@ -194,7 +190,7 @@ export default async function RegionHubPage({ params }: Args) {
               {matched.length.toLocaleString('en-PH')}
             </span>
           </div>
-          <ul className="grid gap-3 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-3 wrap-anywhere md:grid-cols-2">
             {preview.map((facility) => {
               const slugs = categorySlugsOf(facility).slice(0, 3)
               return (
