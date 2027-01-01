@@ -28,7 +28,7 @@ import { T } from '@/components/T'
 import { useLanguage } from '@/providers/Language'
 import { type FacilityRow, searchFacilities } from '@/utilities/facilitiesQuery'
 import { matchPlaces, nearestCity, type Place } from '@/utilities/places'
-import { loadPlaces } from '@/utilities/placesFile'
+import { loadPlaces, placesWithin } from '@/utilities/placesFile'
 import { cn } from '@/utilities/ui'
 import {
   LocateButton,
@@ -52,6 +52,8 @@ import {
 import { useResults } from './useResults'
 
 const PLACE_KEY = 'lunas-place'
+/** How long a search waits for the list of places on a weak signal. */
+const PLACES_PATIENCE_MS = 5000
 
 /** The city stays chosen until the tab closes, so a guide's "find near you"
  * does not ask again. Only its public id is kept, on this device. */
@@ -142,31 +144,28 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
   const [names, setNames] = useState<FacilityRow[]>([])
   const [places, setPlaces] = useState<Place[] | null>(null)
   const [placesFailed, setPlacesFailed] = useState(false)
-  const [located, setLocated] = useState<{ origin: GeoOrigin; place: string | null } | null>(null)
+  /** Where the phone says the visitor is. A rough position has no origin. */
+  const [located, setLocated] = useState<{ origin: GeoOrigin | null; place: string } | null>(null)
   const [locateStatus, setLocateStatus] = useState<LocateStatus>('idle')
   const [choosingPlace, setChoosingPlace] = useState(false)
+  const [reading, setReading] = useState(false)
   const [showMap, setShowMap] = useState(false)
   const [wide, setWide] = useState(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const whereRef = useRef<HTMLHeadingElement>(null)
   const homePlaceRef = useRef<HTMLParagraphElement>(null)
 
-  const origin = located && located.place === search.place ? located.origin : null
+  const here = located?.place === search.place ? located : null
+  const origin = here?.origin ?? null
   const open = showsResults(search)
   const askPlace =
     choosingPlace || (search.need !== null && !search.text && !search.place && !origin)
-  const ready = places !== null || placesFailed || !search.place || search.place === EVERYWHERE
-  const {
-    results,
-    error,
-    loading: fetching,
-    canLoadMore,
-    atLimit,
-    loadMore,
-    retry,
-  } = useResults(search, origin, places, open && !askPlace && ready)
-
-  const loading = fetching || (open && !askPlace && !ready)
+  const { results, error, loading, canLoadMore, atLimit, loadMore, retry } = useResults(
+    search,
+    origin,
+    places,
+    open && !askPlace,
+  )
 
   const need = careNeed(search.need)
   const guide = careGuide(need?.guide)
@@ -180,6 +179,7 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
   const wider = placeById(shownPlace?.wider ?? null)
 
   const needPlaces = useCallback(() => {
+    setPlacesFailed(false)
     loadPlaces().then(setPlaces, () => setPlacesFailed(true))
   }, [])
 
@@ -195,8 +195,13 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
     requestAnimationFrame(() => whereRef.current?.focus())
   }, [needPlaces])
 
+  /** Counts what the visitor asked for, so that an older, slower answer stops. */
+  const turn = useRef(0)
+
   /** Every change of the search goes through here, so the URL always agrees. */
   const go = useCallback((next: DirectorySearch, how: 'push' | 'replace' = 'push') => {
+    turn.current += 1
+    setReading(false)
     setSearch(next)
     setText(next.text)
     setChoosingPlace(false)
@@ -235,14 +240,14 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
     document.querySelector<HTMLElement>(`[data-card="${row.facilityId}"] a`)?.focus()
   }, [results])
   useEffect(() => {
-    if (!spot || !results || fetching) return
+    if (!spot || !results || loading) return
     if (canLoadMore && !error && results.rows.length < spot.rows) {
       loadMore()
       return
     }
     setSpot(null)
     window.scrollTo({ top: spot.y })
-  }, [spot, results, fetching, canLoadMore, error, loadMore])
+  }, [spot, results, loading, canLoadMore, error, loadMore])
 
   // Open the search a link describes, and follow Back and Forward.
   useEffect(() => {
@@ -324,7 +329,7 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
   const suggestions = useMemo<Suggestion[]>(() => {
     if (text.trim().length < 2) return []
     // "ospital sa tagum": tapping Hospital must not forget Tagum.
-    const typedPlace = readPhrase(text, places)?.place ?? search.place
+    const phrase = readPhrase(text, places)
     return [
       ...(matchEmergency(text)
         ? [
@@ -361,7 +366,14 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
         ),
         label: <T {...entry.name} />,
         detail: <T {...entry.hint} />,
-        select: () => go({ ...EMPTY_SEARCH, need: entry.slug, place: typedPlace }),
+        select: () =>
+          go({
+            ...EMPTY_SEARCH,
+            need: entry.slug,
+            place: phrase?.place ?? search.place,
+            // "heart attack": the list still leads with 911.
+            urgent: phrase?.urgent ?? false,
+          }),
       })),
       ...matchPlaces(places ?? [], text, 3).map((place) =>
         placeSuggestion(place, () =>
@@ -382,11 +394,10 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
   const submit = async () => {
     const typed = text.trim()
     if (!typed) return
-    const known = places ?? (await loadPlaces().catch(() => null))
-    if (known) setPlaces(known)
-    const phrase = readPhrase(typed, known)
-    go(
-      phrase
+    /** Opens what the words mean, and returns the search that is now open. */
+    const answer = (list: readonly Place[] | null, how?: 'replace') => {
+      const phrase = readPhrase(typed, list)
+      const next: DirectorySearch = phrase
         ? {
             ...EMPTY_SEARCH,
             // Only a city was typed: keep looking for the same kind of care.
@@ -394,7 +405,38 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
             place: phrase.place ?? search.place,
             urgent: phrase.urgent,
           }
-        : { ...EMPTY_SEARCH, text: typed, place: search.place },
+        : { ...EMPTY_SEARCH, text: typed, place: search.place }
+      go(next, how)
+      return next
+    }
+    if (places) {
+      answer(places)
+      return
+    }
+    turn.current += 1
+    const mine = turn.current
+    const before = searchRef.current
+    setReading(true)
+    // 911 must not wait for a list of cities.
+    const known = await placesWithin(matchEmergency(typed) ? 1000 : PLACES_PATIENCE_MS)
+    // Something else was typed or tapped meanwhile.
+    if (turn.current !== mine) return
+    setReading(false)
+    if (searchRef.current !== before) return
+    const opened = answer(known)
+    if (known) {
+      setPlaces(known)
+      return
+    }
+    // Without the list a city's name meant nothing. Read the words again with it.
+    loadPlaces().then(
+      (list) => {
+        setPlaces(list)
+        const phrase = readPhrase(typed, list)
+        const better = phrase !== null && (opened.text !== '' || phrase.place !== null)
+        if (better && searchRef.current === opened) answer(list, 'replace')
+      },
+      () => setPlacesFailed(true),
     )
   }
 
@@ -411,25 +453,33 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
     }
     setLocateStatus('locating')
     const before = search.place
+    // The phone can be slow. A place chosen meanwhile stays chosen.
+    const chosen = () => searchRef.current.place !== before
+    const give = (status: LocateStatus) =>
+      chosen() ? setLocateStatus('idle') : typeInstead(status)
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         const position = { latitude: coords.latitude, longitude: coords.longitude }
+        // A computer is often placed by its internet address, in another city.
+        if (coords.accuracy > 10_000) return give('far')
         // The city is worked out here, on the device, from the public list.
-        loadPlaces()
-          .then((list) => {
+        loadPlaces().then(
+          (list) => {
             setPlaces(list)
-            // The phone can be slow. A place chosen meanwhile stays chosen.
-            const chosen = searchRef.current
             const city = nearestCity(list, position)
-            if (!city && chosen.place === before) return typeInstead('far')
+            if (!city) return give('far')
             setLocateStatus('idle')
-            if (!city || chosen.place !== before) return
-            setLocated({ origin: position, place: city.id })
-            go({ ...chosen, place: city.id })
-          })
-          .catch(() => typeInstead('failed'))
+            if (chosen()) return
+            // With a rough position, distances would only mislead.
+            const rough = coords.accuracy > 2000
+            setLocated({ origin: rough ? null : position, place: city.id })
+            go({ ...searchRef.current, place: city.id })
+          },
+          // The question that opens says that the connection failed.
+          () => give('idle'),
+        )
       },
-      (failure) => typeInstead(failure.code === failure.PERMISSION_DENIED ? 'denied' : 'failed'),
+      (failure) => give(failure.code === failure.PERMISSION_DENIED ? 'denied' : 'failed'),
       { maximumAge: 600_000, timeout: 10_000 },
     )
   }
@@ -449,7 +499,7 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
   const around =
     placeName && chosenPlace?.kind === 'city' ? `${placeName}, ${chosenPlace.within}` : placeName
   const placeLabel = around ? (
-    origin ? (
+    here ? (
       <T en={`Around ${around}`} fil={`Malapit sa ${around}`} />
     ) : (
       around
@@ -480,7 +530,7 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
   const count = results ? results.total || results.near.length : 0
   const number = count.toLocaleString('en-PH')
   const counted = `${number} ${count === 1 ? 'place' : 'places'}`
-  // "Closest to you" can include the next town, so say what the number counts.
+  // "Near you" can include the next town, so say what the number counts.
   const countText = !results?.near.length
     ? { en: `${counted} found.`, fil: `${number} lugar ang nahanap.` }
     : results.total && shownPlace
@@ -508,6 +558,7 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
   )
   const placePicker = (
     <PlacePicker
+      failed={placesFailed && !places}
       onLocate={locate}
       onNeedPlaces={needPlaces}
       onPick={(place) => go({ ...search, place })}
@@ -541,6 +592,11 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
           suggestions={suggestions}
           value={text}
         />
+        {reading ? (
+          <p className="mt-2 text-lg font-bold" role="status">
+            <T en="Searching…" fil="Naghahanap…" />
+          </p>
+        ) : null}
       </div>
 
       {open ? null : (
@@ -784,10 +840,7 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
                           />
                         ) : null}
                       </p>
-                      {origin &&
-                      results.total > 0 &&
-                      !results.near.length &&
-                      !results.nearFailed ? (
+                      {here && results.total > 0 && !results.near.length && !results.nearFailed ? (
                         <p className="mt-1 text-lg">
                           <T
                             en="We do not know which one is closest to you. This list is by name."
@@ -842,9 +895,17 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
                       <div className="grid gap-6">
                         {results.near.length > 0 ? (
                           <div>
-                            <h2 className="mb-3 text-xl">
-                              <T en="Closest to you" fil="Pinakamalapit sa iyo" />
+                            <h2 className="mb-1 text-xl">
+                              <T en="Near you" fil="Malapit sa iyo" />
                             </h2>
+                            {rest.length > 0 ? (
+                              <p className="mb-3 text-lg">
+                                <T
+                                  en="Look at the list below too. One of those may be closer: the official lists do not say where most of them are on the map."
+                                  fil="Tingnan din ang listahan sa ibaba. Baka may mas malapit doon: hindi nakalagay sa opisyal na listahan kung nasaan sa mapa ang karamihan sa kanila."
+                                />
+                              </p>
+                            ) : null}
                             {cards(results.near)}
                           </div>
                         ) : null}
@@ -865,6 +926,20 @@ export function FacilityDiscovery({ hero, children }: { hero: ReactNode; childre
                         ) : null}
                         {count === 0 ? (
                           <div>
+                            {search.urgent ? null : (
+                              <p className="mb-3 text-lg font-bold">
+                                <T en="In an emergency, " fil="Kung emergency, " />
+                                <a
+                                  className="inline-flex min-h-11 items-center text-destructive underline underline-offset-4"
+                                  href={`tel:${EMERGENCY_NUMBER}`}
+                                >
+                                  <T
+                                    en={`call ${EMERGENCY_NUMBER}`}
+                                    fil={`tumawag sa ${EMERGENCY_NUMBER}`}
+                                  />
+                                </a>
+                              </p>
+                            )}
                             <h2 className="mb-3 text-xl">
                               <T
                                 en="Nothing found. Tap what you need:"

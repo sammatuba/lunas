@@ -501,7 +501,13 @@ describe('Lunas MCP tool execution', () => {
     expect(
       (await guide({ topic: null, language: 'Tagalog' })).result.structuredContent,
     ).toHaveProperty('guides.1.title', 'Libreng gamot')
-    const unknown = (await guide({ topic: 'chest pain' })).result
+    for (const topic of ['chest pain', '911', 'emergency room', 'nakagat ng ahas', 'snake bite']) {
+      expect((await guide({ topic })).result.structuredContent.topic).toBe('emergency')
+    }
+    expect((await guide({ topic: 'emergency room bill' })).result.structuredContent.topic).toBe(
+      'hospital-bill',
+    )
+    const unknown = (await guide({ topic: 'passport' })).result
     expect(unknown.isError).toBe(true)
     expect(unknown.content[0].text).toContain('danger sign use emergency')
   })
@@ -716,6 +722,51 @@ describe('what a person asks for', () => {
     expect(chest.doFirst).toContain('911')
     // Words it cannot use never open the whole country.
     expect((await search({ query: 'please help zzz' })).total).toBe(0)
+  })
+
+  it('puts an emergency before any other care the phrase names', async () => {
+    for (const query of ['my child has fever and seizure, Tagum', 'heart attack Tagum']) {
+      const found = await search({ query })
+      expect(found.facilities?.map(({ facilityId }) => facilityId)).toEqual(['DOHTAGUM'])
+      expect(found.doFirst).toContain('911')
+    }
+    // Rabies advice is wrong for a snake, also when the caller chose that category.
+    for (const args of [{ query: 'snake bite' }, { query: 'ahas', category: 'animal-bite' }]) {
+      const found = await search({ ...args, cityMunicipality: 'Tagum' })
+      expect(found.facilities?.map(({ facilityId }) => facilityId)).toEqual(['DOHTAGUM'])
+      expect(found.doFirst).toContain('911')
+      expect(found.doFirst).not.toContain('soap')
+    }
+    // Words that no record holds must not empty the list of hospitals.
+    for (const query of ['natuklaw ng ahas', 'uminom ng lason']) {
+      expect((await search({ query, cityMunicipality: 'Tagum City' })).total).toBe(1)
+    }
+    const chosen = { query: 'dog bite bleeding', category: 'hospital' }
+    expect(await ids({ ...chosen, cityMunicipality: 'Tagum City' })).toEqual(['DOHTAGUM'])
+    const dog = await search({ query: 'dog bite bleeding', cityMunicipality: 'Tagum City' })
+    expect(dog.facilities?.map(({ facilityId }) => facilityId)).toEqual(['PHTAGUM'])
+    expect(dog.doFirst).toMatch(/911.*soap/)
+  })
+
+  it('finds names without their apostrophe and rows filed under another region', async () => {
+    const env = await createSqliteEnv([
+      { facilityId: 'PHLUKE', name: "ST. LUKE'S MEDICAL CENTER", categories: 'hospital' },
+      {
+        ...bite,
+        facilityId: 'PHRIZAL',
+        region: 'NATIONAL CAPITAL REGION (NCR)',
+        province: 'RIZAL',
+        cityMunicipality: 'ANTIPOLO CITY',
+      },
+    ])
+    for (const query of ['St Lukes', "St. Luke's", 'st luke’s medical']) {
+      expect((await callTool(env, 'search_facilities', { query })).body.total).toBe(1)
+    }
+    const antipolo = { category: 'animal-bite', cityMunicipality: 'Antipolo City' }
+    for (const region of ['CALABARZON', 'NCR']) {
+      const { body } = await callTool(env, 'search_facilities', { ...antipolo, region })
+      expect(body.total).toBe(1)
+    }
   })
 
   it('says which filter emptied a search', async () => {

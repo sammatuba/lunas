@@ -7,6 +7,7 @@ import {
   DANGER_SIGNS,
   EMERGENCY_RIGHTS,
   emergencyMarkdown,
+  emergencyNeed,
   GUIDES_CHECKED,
   guideMarkdown,
   HOTLINES,
@@ -109,7 +110,44 @@ describe('matchEmergency', () => {
     expect(matchEmergency('can’t breathe')).toEqual([])
   })
 
+  it.each([
+    'hindi ako makahinga',
+    'nahihirapang huminga',
+    'masakit po ang dibdib',
+    'my chest hurts',
+    'nastroke',
+    'hindi magising',
+    'gusto ko na mamatay',
+    'nakagat ng ahas',
+    'snakebite',
+    'my child has fever and seizure',
+  ])('knows "%s" the way people say it, and sends it to a hospital', (text) => {
+    expect(matchEmergency(text)).not.toBeNull()
+    expect(emergencyNeed(text)).toBe('hospital')
+    expect(suggestNeeds(text).map(({ slug }) => slug)).toEqual(['hospital'])
+  })
+
+  it('keeps the washing advice for a dog bite that bleeds, and only for that', () => {
+    expect(emergencyNeed('nakagat ng aso, dumudugo')).toBe('animal-bite')
+    expect(emergencyNeed('dog bite, not breathing')).toBe('hospital')
+    expect(emergencyNeed('dog bite, bleeding will not stop')).toBe('hospital')
+    expect(emergencyNeed('nakagat ng aso, hindi tumitigil ang pagdurugo')).toBe('hospital')
+    expect(emergencyNeed('kagat ng ahas, dumudugo')).toBe('hospital')
+  })
+
   it('does not fire on ordinary care', () => {
+    for (const text of [
+      'bukol sa dibdib',
+      'nakagat ng aso',
+      'chest x-ray',
+      'back pain, chest x-ray',
+      'end of life care',
+      'blood bank',
+    ]) {
+      expect(matchEmergency(text)).toBeNull()
+    }
+    expect(matchEmergency('pain in my chest, Cebu')).toEqual(['cebu'])
+    expect(matchEmergency('I want to end my life')).not.toBeNull()
     for (const { name } of CARE_NEEDS) {
       expect(matchEmergency(name.en)).toBeNull()
       expect(matchEmergency(name.fil)).toBeNull()

@@ -68,7 +68,7 @@ export default function EmergencyPage() {
           >
             <Pictogram className="size-10" sign="dog" />
             <span className="flex-1">
-              <T en="Bitten by an animal" fil="Nakagat ng hayop" />
+              <T en="Bitten by a dog or cat" fil="Nakagat ng aso o pusa" />
             </span>
             <ChevronRight aria-hidden="true" className="size-6 shrink-0" />
           </a>

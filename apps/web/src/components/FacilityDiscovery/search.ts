@@ -1,4 +1,4 @@
-import { matchEmergency, matchNeed, plainWords } from '@lunas/care-guides'
+import { emergencyNeed, matchEmergency, matchNeed, plainWords } from '@lunas/care-guides'
 import { FACILITY_CATEGORIES } from '@/utilities/categories'
 import type { SortOption } from '@/utilities/facilitiesQuery'
 import { closePlaces, type Place, placeWords } from '@/utilities/places'
@@ -94,7 +94,7 @@ export function readPhrase(
     const place = left
       .map((_, start) => findPlace(places, placeWords(left.slice(start).join(' ')).join(' ')))
       .find(Boolean)
-    return { need: 'hospital', place: place?.id ?? null, urgent: true }
+    return { need: emergencyNeed(text), place: place?.id ?? null, urgent: true }
   }
   const match = matchNeed(text)
   const rest = placeWords(match ? match.rest.join(' ') : text).join(' ')

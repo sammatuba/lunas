@@ -10,6 +10,7 @@ import {
   searchFacilities,
 } from '@/utilities/facilitiesQuery'
 import type { Place } from '@/utilities/places'
+import { loadPlaces } from '@/utilities/placesFile'
 import { ANY_NEED, type DirectorySearch, EVERYWHERE } from './search'
 
 export interface Results {
@@ -57,9 +58,12 @@ async function firstPage(
     : Promise.resolve([])
   let place = search.place === EVERYWHERE ? null : search.place
   let page = await searchFacilities({ ...filters, place, sort: search.sort }, signal)
-  // Nothing in this town: look around it instead of showing an empty page.
+  // Nothing in this town: look around it instead of showing an empty page. Only
+  // this needs the list of places, so only this waits for it on a weak signal.
+  let list = places
   while (page.total === 0 && place) {
-    place = places?.find((entry) => entry.id === place)?.wider ?? null
+    list ??= await loadPlaces().catch(() => null)
+    place = list?.find((entry) => entry.id === place)?.wider ?? null
     page = await searchFacilities({ ...filters, place, sort: search.sort }, signal)
   }
   const found = await nearby

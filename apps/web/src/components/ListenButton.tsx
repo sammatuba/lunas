@@ -6,9 +6,10 @@ import { useEffect, useState } from 'react'
 import { T } from '@/components/T'
 import { useLanguage } from '@/providers/Language'
 
-const VOICE: Record<Language, RegExp> = { en: /^en\b/i, fil: /^(?:fil|tl)\b/i }
+/** Android writes "fil_PH" where others write "fil-PH". */
+const VOICE: Record<Language, RegExp> = { en: /^en(?:[-_]|$)/i, fil: /^(?:fil|tl)(?:[-_]|$)/i }
 
-function voiceFor(language: Language): SpeechSynthesisVoice | undefined {
+export function voiceFor(language: Language): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis
     .getVoices()
     .filter((voice) => VOICE[language].test(voice.lang))
@@ -55,7 +56,7 @@ export function ListenButton() {
     lines.forEach((line, index) => {
       const speech = new SpeechSynthesisUtterance(line)
       speech.voice = voice
-      speech.lang = voice.lang
+      speech.lang = voice.lang.replace('_', '-')
       speech.rate = 0.9
       if (index === lines.length - 1) speech.onend = () => setSpeaking(false)
       synth.speak(speech)

@@ -27,7 +27,8 @@ function dialable(text: string, metroManila: boolean): Omit<RecordedPhone, 'text
   const domestic = digits.replace(/^63(?=[2-8]\d{8}$)/, '0')
   // Area code and number: 02 8XXX XXXX, or 0XX XXX XXXX.
   if (/^0[2-8]\d{8}$/.test(domestic)) return { tel: domestic, mobile: false, local: false }
-  if (digits.length === 9 && AREA_CODE.test(digits)) {
+  // In Metro Manila nine digits are a typing mistake, not another province.
+  if (!metroManila && digits.length === 9 && AREA_CODE.test(digits)) {
     return { tel: `0${digits}`, mobile: false, local: false }
   }
   if (/^1800\d{6,9}$/.test(digits)) return { tel: digits, mobile: false, local: false }
@@ -50,8 +51,9 @@ export function recordedPhones(
   const found = new Map<string, RecordedPhone>()
   const add = (part: string): boolean => {
     const text = part
-      // Drop extensions and ranges: "loc 102", "to 36".
-      .replace(/\s*(?:\b(?:loc(?:al)?|ext|trunk ?line|to)\b|x(?=\d)).*$/i, '')
+      // Drop extensions and ranges: "loc 102", "loc1118", "to 36", "471-1881-85".
+      .replace(/\s*(?:(?:loc(?:al)?|ext)(?![a-z])|\b(?:trunk ?line|to)\b|x(?=\d)).*$/i, '')
+      .replace(/^(\D*\d{3}-?\d{4})\s*-\s*\d{2}$/, '$1')
       .replace(/^[^\d(+]+|[^\d)]+$/g, '')
       .trim()
     const number = dialable(text, metroManila)

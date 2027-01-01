@@ -48,14 +48,58 @@ export function matchNeed(text: string): NeedMatch | null {
   return null
 }
 
-/** Words for something that cannot wait for a list of clinics. */
+/** Also skipped inside a danger phrase: "hindi siya makahinga", "my chest is painful". */
+const SMALL_WORDS = new Set([
+  ...FILLER,
+  ...'is are was am he she his her him we with has have had having siya sya niya nya yung yong kami naman ba'.split(
+    ' ',
+  ),
+])
+
+const meaningful = (words: string[]) => words.filter((word) => !SMALL_WORDS.has(word))
+
+const BLEEDING = [
+  'bleeding',
+  'dinudugo',
+  'dumudugo',
+  'nagdurugo',
+  'nagdudugo',
+  'pagdurugo',
+  'pagdudugo',
+]
+
+/** Bleeding that no longer fits the advice to wash the wound first. */
+const HEAVY = new Set(
+  'heavy heavily severe stop stopping lot profuse malakas matindi grabe tumitigil tumigil titigil'.split(
+    ' ',
+  ),
+)
+
+/** Phrases that need their small words: "end of life care" is not one of them. */
+const WHOLE_PHRASES =
+  /\b(?:(?:end|ending|take|taking) (?:my|his|her) (?:own )?life|pain (?:in|on|at) (?:(?:my|the|his|her) )?chest)\b/
+
+/** Words for something that cannot wait for a list of clinics. People who are
+ * frightened do not phrase it well, so one clear word is enough where no other
+ * care uses it. "Dibdib" is not one: it is also the breast. */
 const EMERGENCY_TERMS = [
   'heart attack',
   'stroke',
+  'nastroke',
+  'nagstroke',
   'chest pain',
+  'chest pains',
+  'chest hurts',
+  'chest painful',
+  'painful chest',
+  'chest tightness',
+  'tight chest',
   'cannot breathe',
+  'cannot breath',
   'can t breathe',
+  'can t breath',
   'cant breathe',
+  'cant breath',
   'not breathing',
   'trouble breathing',
   'difficulty breathing',
@@ -65,14 +109,21 @@ const EMERGENCY_TERMS = [
   'unconscious',
   'fainted',
   'passed out',
-  'will not wake up',
+  'not wake up',
+  'not waking up',
+  'wont wake up',
+  'won t wake up',
+  'cant wake up',
+  'can t wake up',
   'seizure',
+  'seizures',
   'convulsion',
   'convulsions',
-  'heavy bleeding',
-  'bleeding',
+  ...BLEEDING,
   'vomiting blood',
+  'throwing up blood',
   'coughing blood',
+  'coughing up blood',
   'poison',
   'poisoned',
   'poisoning',
@@ -80,73 +131,108 @@ const EMERGENCY_TERMS = [
   'suicide',
   'suicidal',
   'kill myself',
+  'killing myself',
+  'hurt myself',
+  'want to die',
   'electrocuted',
   'drowning',
   'drowned',
-  'snake bite',
+  'snake',
+  'snakebite',
   'head injury',
   'gunshot',
   'stabbed',
-  'car accident',
   'accident',
   'atake sa puso',
   'inatake',
-  'masakit ang dibdib',
-  'masakit dibdib',
-  'sakit sa dibdib',
-  'sakit ng dibdib',
-  'paninikip ng dibdib',
-  'naninikip ang dibdib',
   'hirap huminga',
-  'hirap sa paghinga',
+  'hirap makahinga',
+  'hirap paghinga',
+  'nahihirapang huminga',
+  'nahihirapan huminga',
   'hindi makahinga',
   'di makahinga',
+  'masakit dibdib',
+  'sakit dibdib',
+  'sumasakit dibdib',
+  'dibdib masakit',
+  'dibdib sumasakit',
+  'paninikip dibdib',
+  'naninikip dibdib',
+  'sumisikip dibdib',
+  'masikip dibdib',
+  'kumikirot dibdib',
+  'makahinga',
+  'huminga',
+  'humihinga',
+  'paghinga',
+  'hinihingal',
   'nabulunan',
   'nabubulunan',
   'nawalan ng malay',
   'walang malay',
   'hinimatay',
   'nahimatay',
+  'hindi magising',
+  'di magising',
+  'ayaw magising',
+  'hindi nagigising',
   'kumbulsyon',
   'kombulsyon',
   'kinukumbulsyon',
   'kinokombulsyon',
-  'dinudugo',
-  'dumudugo',
-  'pagdurugo',
+  'nangingisay',
   'sumusuka ng dugo',
   'umuubo ng dugo',
   'dugo sa plema',
+  'lason',
   'nalason',
-  'nakainom ng lason',
+  'mamatay',
   'magpakamatay',
   'nagpakamatay',
   'nakuryente',
   'nalunod',
   'nalulunod',
-  'tuklaw ng ahas',
+  'ahas',
+  'tuklaw',
   'natuklaw',
-  'kagat ng ahas',
+  'tinuklaw',
   'naaksidente',
   'aksidente',
   'nabaril',
   'nasaksak',
   'nasunog',
-].map((term) => plainWords(term))
+]
+  .map((term) => meaningful(plainWords(term)))
+  // The longest phrase explains the most words.
+  .sort((a, b) => b.length - a.length)
 
 /** What is left of a phrase that describes an emergency, or null when it does
  * not. It is about words only, so it can never tell someone they are fine. */
 export function matchEmergency(text: string): string[] | null {
-  const words = plainWords(text)
+  const typed = plainWords(text)
+  const said = typed.join(' ')
+  if (WHOLE_PHRASES.test(said)) return meaningful(plainWords(said.replace(WHOLE_PHRASES, ' ')))
+  const words = meaningful(typed)
   for (const term of EMERGENCY_TERMS) {
     for (let start = 0; start + term.length <= words.length; start += 1) {
       if (term.every((word, offset) => words[start + offset] === word)) {
-        const rest = [...words.slice(0, start), ...words.slice(start + term.length)]
-        return rest.filter((word) => !FILLER.has(word))
+        return [...words.slice(0, start), ...words.slice(start + term.length)]
       }
     }
   }
   return null
+}
+
+/** Where an emergency goes: a hospital. A dog bite that bleeds keeps the bite
+ * centers, whose advice is to wash the wound first. A snake bite does not, and
+ * neither does bleeding that will not stop. */
+export function emergencyNeed(text: string): 'hospital' | 'animal-bite' {
+  const words = plainWords(text)
+  const besides = words.filter((word) => !BLEEDING.includes(word)).join(' ')
+  const bite = matchNeed(text)?.need.slug === 'animal-bite'
+  const worse = words.some((word) => HEAVY.has(word)) || matchEmergency(besides) !== null
+  return bite && !worse ? 'animal-bite' : 'hospital'
 }
 
 /** Needs whose words start with what has been typed so far. */
@@ -154,6 +240,8 @@ export function suggestNeeds(text: string, limit = 3): CareNeed[] {
   const words = plainWords(text)
   const last = words.at(-1)
   if (!last || last.length < 2) return []
+  // "nakagat ng ahas" must not offer the rabies centers.
+  if (matchEmergency(text)) return CARE_NEEDS.filter(({ slug }) => slug === emergencyNeed(text))
   const found = new Set<CareNeed>()
   const whole = matchNeed(text)
   if (whole) found.add(whole.need)

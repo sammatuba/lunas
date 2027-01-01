@@ -17,6 +17,7 @@ let root: Root
 let page: HTMLElement
 let requests: Array<Record<string, unknown>>
 let answerPosition: PositionCallback | null
+let refusePosition: PositionErrorCallback | null | undefined
 
 /** React shows an update only after act() ends, so look between short turns. */
 const settle = async (check: () => void) => {
@@ -70,8 +71,9 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'geolocation', {
     configurable: true,
     value: {
-      getCurrentPosition: (answer: PositionCallback) => {
+      getCurrentPosition: (answer: PositionCallback, refuse?: PositionErrorCallback | null) => {
         answerPosition = answer
+        refusePosition = refuse
       },
     },
   })
@@ -116,6 +118,61 @@ describe('the search on the home page', () => {
     expect(JSON.stringify(requests)).not.toMatch(/latitude|10\.3157/)
   })
 
+  it('keeps the list when the phone gives up after a city was chosen', async () => {
+    await open('/?category=hospital')
+    await settle(() => expect(button('Near me')).toBeTruthy())
+    await tap('Near me')
+    await settle(() => expect(button('Quezon City')).toBeTruthy())
+    await tap('Quezon City')
+    await settle(() => expect(listed().length).toBeGreaterThan(0))
+    await act(async () => refusePosition?.({ code: 3, PERMISSION_DENIED: 1 } as never))
+    expect(listed().length).toBeGreaterThan(0)
+    expect(page.textContent).not.toContain('Where are you?')
+  })
+
+  it('shows no distances when the position is rough, and asks when it is a guess', async () => {
+    const locate = async (accuracy: number) => {
+      await open('/?category=hospital')
+      await settle(() => expect(button('Near me')).toBeTruthy())
+      await tap('Near me')
+      const coords = { latitude: 10.3157, longitude: 123.8854, accuracy }
+      await act(async () => answerPosition?.({ coords } as never))
+    }
+    await locate(5000)
+    await settle(() => expect(listed().length).toBeGreaterThan(0))
+    expect(place()).toMatch(/^cebu/)
+    expect(page.textContent).not.toContain('away')
+    expect(page.textContent).toContain('Around Cebu City')
+    expect(page.textContent).toContain('We do not know which one is closest')
+    await act(async () => root.unmount())
+    window.sessionStorage.clear()
+    root = createRoot(page)
+    await locate(50_000)
+    await settle(() => expect(page.textContent).toContain('could not match your location'))
+    expect(place()).toBeNull()
+  })
+
+  it('says that the connection failed when the list of places is missing', async () => {
+    const online = globalThis.fetch
+    let down = true
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      down && url === '/data/places.json'
+        ? Promise.reject(new Error('offline'))
+        : online(url, init),
+    )
+    vi.resetModules()
+    const fresh = await import('../../src/components/FacilityDiscovery')
+    window.history.replaceState(null, '', '/?category=hospital')
+    // eslint-disable-next-line react/no-children-prop -- a .ts file has no JSX
+    const again = createElement(fresh.FacilityDiscovery, { hero: null, children: null })
+    await act(async () => root.render(again))
+    await settle(() => expect(page.textContent).toContain('No connection. Check your signal'))
+    down = false
+    await tap('Try again')
+    await settle(() => expect(button('Quezon City')).toBeTruthy())
+    expect(page.textContent).not.toContain('No connection')
+  })
+
   it('asks where again after Back, and forgets "the whole Philippines"', async () => {
     await open('/?category=dialysis')
     await settle(() => expect(button('Show the whole Philippines')).toBeTruthy())
@@ -144,16 +201,25 @@ describe('the search on the home page', () => {
     )
   })
 
-  const search = async (words: string) => {
+  const type = async (words: string) => {
     const field = page.querySelector<HTMLInputElement>('#facility-search')
     if (!field) throw new Error('no search field')
     await act(async () => {
+      field.focus()
       // React listens to the native setter.
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, words)
       field.dispatchEvent(new Event('input', { bubbles: true }))
     })
+    return field
+  }
+  const search = async (words: string) => {
+    const field = await type(words)
     await act(async () => field.form?.requestSubmit())
   }
+  const suggestion = (name: string) =>
+    [...page.querySelectorAll<HTMLElement>('[role=option]')].find((entry) =>
+      entry.textContent?.startsWith(name),
+    )
 
   it('answers "heart attack" with 911 and hospitals, not with "nothing found"', async () => {
     await open('/')
@@ -164,6 +230,63 @@ describe('the search on the home page', () => {
     expect(page.querySelector('[role=alert] a')?.getAttribute('href')).toBe('tel:911')
     await settle(() => expect(listed().length).toBeGreaterThan(0))
     expect(place()).toBe('tagum-city')
+  })
+
+  it('keeps 911 on top when the suggested hospital list is tapped', async () => {
+    await open('/')
+    await type('chest pain')
+    await settle(() => expect(suggestion('Hospital')).toBeTruthy())
+    await act(async () => suggestion('Hospital')?.click())
+    expect(window.location.search).toContain('urgent=1')
+    expect(page.querySelector('[role=alert]')?.textContent).toContain('Call 911')
+  })
+
+  describe('while the list of places is slow', () => {
+    // A new copy of the page each time: the list loads once per page.
+    const openFresh = async (url: string, milliseconds: number) => {
+      const online = globalThis.fetch
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (path === '/data/places.json') await new Promise((go) => setTimeout(go, milliseconds))
+        return online(path, init)
+      })
+      vi.resetModules()
+      const fresh = await import('../../src/components/FacilityDiscovery')
+      window.history.replaceState(null, '', url)
+      // eslint-disable-next-line react/no-children-prop -- a .ts file has no JSX
+      const slow = createElement(fresh.FacilityDiscovery, { hero: null, children: null })
+      await act(async () => root.render(slow))
+    }
+
+    it('answers the last words typed, and an emergency without waiting for it', async () => {
+      await openFresh('/', 6000)
+      await search('hospital')
+      expect(page.textContent).toContain('Searching…')
+      const started = Date.now()
+      await search('heart attack')
+      await settle(() =>
+        expect(page.querySelector('[role=alert]')?.textContent).toContain('Call 911'),
+      )
+      expect(Date.now() - started).toBeLessThan(4000)
+      expect(window.location.search).toContain('urgent=1')
+    })
+
+    it('reads a city again when the list arrives', async () => {
+      await openFresh('/', 6000)
+      await search('kagat ng aso sa cebu')
+      await settle(() => expect(place()).toBe('cebu-province'))
+      expect(new URLSearchParams(window.location.search).get('category')).toBe('animal-bite')
+    })
+
+    it('opens a linked city at once, and still looks around a town that has none', async () => {
+      await openFresh('/?category=dialysis&place=cebu-city', 3000)
+      const started = Date.now()
+      await settle(() => expect(listed().length).toBeGreaterThan(0))
+      expect(Date.now() - started).toBeLessThan(2500)
+      await act(async () => root.unmount())
+      root = createRoot(page)
+      await openFresh('/?category=dialysis&place=basco', 1500)
+      await settle(() => expect(page.textContent).toContain('Showing Cagayan Valley'))
+    })
   })
 
   it('finds a hospital by its nickname, with a number that works', async () => {

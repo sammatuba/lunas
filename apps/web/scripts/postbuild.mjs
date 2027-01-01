@@ -238,18 +238,6 @@ if (chunks.length === 1) {
 }
 
 writeFileSync(path.join(outDir, 'sitemap.xml'), shellSitemap)
-writeFileSync(
-  path.join(outDir, 'robots.txt'),
-  `# Search, citations and user-requested answers are welcome.
-User-agent: *
-Allow: /
-
-# Decline training where separate controls are supported.
-User-agent: GPTBot
-User-agent: ClaudeBot
-User-agent: __usage_ai-training
-Disallow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/facilities-sitemap.xml\n`,
-)
 
 // --- 3a. Markdown copies of the guides --------------------------------------
 // Both languages in one file, so an agent can answer in either.
@@ -427,7 +415,7 @@ if (stamped === workerSource) throw new Error('postbuild: sw.js has no VERSION t
 writeFileSync(workerPath, stamped)
 
 // --- 6. file-count gate ----------------------------------------------------
-const finalCount = walk(outDir).length
+const finalCount = walk(outDir).length + 1 // robots.txt, below
 checkPublicFiles(outDir)
 
 console.log(
@@ -440,3 +428,18 @@ if (finalCount > MAX_FILES) {
   )
   process.exit(1)
 }
+
+// --- 7. robots.txt, last ---------------------------------------------------
+// cf-deploy.mjs takes this file as the sign of a complete export.
+writeFileSync(
+  path.join(outDir, 'robots.txt'),
+  `# Search, citations and user-requested answers are welcome.
+User-agent: *
+Allow: /
+
+# Decline training where separate controls are supported.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: __usage_ai-training
+Disallow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/facilities-sitemap.xml\n`,
+)

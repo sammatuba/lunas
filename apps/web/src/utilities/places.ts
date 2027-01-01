@@ -83,16 +83,36 @@ const CITY_ALIASES: Record<string, string> = {
   pozorubio: 'pozorrubio',
 }
 
+/** Names people type for a city: a short form, or a district known by itself. */
+const TYPED_NAMES = new Map([
+  ...Object.entries(CITY_ALIASES),
+  ['sta', 'santa'],
+  ['sto', 'santo'],
+  ['qc', 'quezon city'],
+  ['cdo', 'cagayan de oro city'],
+  ['gensan', 'general santos city'],
+  ['kalookan', 'caloocan city'],
+  ['bgc', 'taguig city'],
+  ['alabang', 'muntinlupa city'],
+  ['batasan', 'quezon city'],
+  ['cubao', 'quezon city'],
+  ['diliman', 'quezon city'],
+  ['fairview', 'quezon city'],
+  ['novaliches', 'quezon city'],
+  ['lahug', 'cebu city'],
+  ['talamban', 'cebu city'],
+])
+
 /** Typed words as the place list writes them: "Sta. Rosa" is "Santa Rosa". */
 export function placeWords(typed: string): string[] {
-  return foldText(typed)
+  const words = foldText(typed)
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
     .split(' ')
     .filter(Boolean)
-    .map((word) =>
-      word === 'sta' ? 'santa' : word === 'sto' ? 'santo' : (CITY_ALIASES[word] ?? word),
-    )
+  const named = words.flatMap((word) => TYPED_NAMES.get(word)?.split(' ') ?? word)
+  // "Cubao, Quezon City" names one city, not two.
+  return named.length > words.length ? [...new Set(named)] : named
 }
 
 /** "CITY OF TAGUM (Capital)" and "TAGUM" share one key. */
@@ -385,18 +405,30 @@ function lettersApart(a: string, b: string): number {
   return row[b.length] ?? 0
 }
 
+/** One letter away from a town: vaccine, molar, news, and a village in Muntinlupa. */
+const NOT_PLACES = new Set(['bakuna', 'bagang', 'balita', 'bayanan'])
+
+/** People mix up these first letters, and hardly any others. */
+const firstSound = (word: string) =>
+  (word[0] ?? '').replace(/[kvfz]/, (letter) => ({ k: 'c', v: 'b', f: 'p', z: 's' })[letter] ?? '')
+
 /** Places spelled almost as typed ("dasmarinyas"), closest and busiest first. */
 export function closePlaces(places: readonly Place[], typed: string): Place[] {
   const plain = (words: string[]) => words.filter((word) => word !== 'city').join('')
   const wanted = plain(placeWords(typed))
   // In a short name, one other letter is often another town.
-  if (wanted.length < 6) return []
+  if (wanted.length < 6 || NOT_PLACES.has(wanted)) return []
   const allowed = wanted.length < 10 ? 1 : 2
-  return places
-    .map((place) => ({ place, apart: lettersApart(wanted, plain(placeWords(place.name))) }))
-    .filter(({ apart }) => apart <= allowed)
-    .sort((a, b) => a.apart - b.apart || b.place.count - a.place.count)
-    .map(({ place }) => place)
+  return (
+    places
+      .map((place) => ({ place, name: plain(placeWords(place.name)) }))
+      // "Alabang" is not Malabang.
+      .filter(({ name }) => firstSound(name) === firstSound(wanted))
+      .map(({ place, name }) => ({ place, apart: lettersApart(wanted, name) }))
+      .filter(({ apart }) => apart <= allowed)
+      .sort((a, b) => a.apart - b.apart || b.place.count - a.place.count)
+      .map(({ place }) => place)
+  )
 }
 
 /** The city whose recorded facilities sit closest to a position. Runs in the

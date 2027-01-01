@@ -9,6 +9,11 @@ const WHO_STROKE: Source = {
   url: 'https://www.who.int/news-room/fact-sheets/detail/stroke',
 }
 
+export const WHO_SNAKEBITE: Source = {
+  label: 'World Health Organization: treatment of snakebite',
+  url: 'https://www.who.int/teams/control-of-neglected-tropical-diseases/snakebite-envenoming/treatment',
+}
+
 /** Shown first and biggest. Calls to 911 are free by Executive Order 56. */
 export const EMERGENCY_NUMBER = '911'
 
@@ -137,6 +142,7 @@ export const DANGER_SIGNS: readonly DangerSigns[] = [
         fil: 'Malalang injury sa ulo o gulugod, o malaking paso',
       },
       { en: 'Swollen face or tongue', fil: 'Namamaga ang mukha o dila' },
+      { en: 'Bitten by a snake', fil: 'Nakagat o natuklaw ng ahas' },
       {
         en: 'A seizure longer than 5 minutes, or a first seizure',
         fil: 'Kumbulsyon na lampas 5 minuto, o unang beses na kinumbulsyon',
@@ -149,6 +155,7 @@ export const DANGER_SIGNS: readonly DangerSigns[] = [
         label: 'CDC: first aid for seizures',
         url: 'https://www.cdc.gov/epilepsy/first-aid-for-seizures/index.html',
       },
+      WHO_SNAKEBITE,
     ],
   },
   {

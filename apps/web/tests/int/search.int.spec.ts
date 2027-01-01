@@ -63,6 +63,10 @@ describe('typed phrases', () => {
     ['kinagat ng aso', 'animal-bite', null],
     ['libreng dialysis dasmarinyas', 'dialysis', 'dasmarinas-city'],
     ['ospital sa Sta. Rosa', 'hospital', 'santa-rosa-city'],
+    // Districts people name by themselves. Alabang is not Malabang.
+    ['ospital sa alabang', 'hospital', 'muntinlupa-city'],
+    ['dialysis qc', 'dialysis', 'quezon-city'],
+    ['dentist, Cubao, Quezon City', 'dental', 'quezon-city'],
   ])('"%s" means %s in %s', (typed, need, place) => {
     expect(readPhrase(typed, places)).toEqual({ need, place, urgent: false })
   })
@@ -76,6 +80,19 @@ describe('typed phrases', () => {
     ['kagat ng ahas', null],
   ])('"%s" is an emergency: hospitals, and 911 first', (typed, place) => {
     expect(readPhrase(typed, places)).toEqual({ need: 'hospital', place, urgent: true })
+  })
+
+  it('keep the bite centers for a dog bite that bleeds', () => {
+    expect(readPhrase('nakagat ng aso dumudugo Cebu', places)).toEqual({
+      need: 'animal-bite',
+      place: 'cebu-province',
+      urgent: true,
+    })
+    expect(readPhrase('nakagat ng ahas sa Palawan', places)).toEqual({
+      need: 'hospital',
+      place: 'palawan-province',
+      urgent: true,
+    })
   })
 
   it('that only say emergency also put 911 first', () => {
@@ -100,6 +117,12 @@ describe('typed phrases', () => {
       'san lazaro hospital',
       'st lukes',
       'PGH',
+      // One letter from the towns Bakun, Baganga and Malita.
+      'bakuna',
+      'bagang',
+      'balita',
+      // Names of built-in object properties.
+      'constructor',
     ]) {
       expect(readPhrase(typed, places)).toBeNull()
     }

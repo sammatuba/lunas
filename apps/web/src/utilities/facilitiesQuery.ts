@@ -225,7 +225,7 @@ const NICKNAMES: Record<string, string> = {
 
 function queryWords(query: string): string[] {
   const typed = searchable(query).trim()
-  return (NICKNAMES[typed] ?? typed)
+  return (Object.hasOwn(NICKNAMES, typed) ? NICKNAMES[typed]! : typed)
     .split(/\s+/)
     .slice(0, 8)
     .filter((word) => word.length > 0)

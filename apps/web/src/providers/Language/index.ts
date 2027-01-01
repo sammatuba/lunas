@@ -21,6 +21,12 @@ export function setLanguage(language: Language): void {
   } catch {
     // The choice still holds for this page.
   }
+  // A ?lang= link must not undo the choice when the page is opened again.
+  const url = new URL(window.location.href)
+  if (url.searchParams.has('lang')) {
+    url.searchParams.delete('lang')
+    window.history.replaceState(window.history.state, '', url)
+  }
   for (const listener of listeners) listener()
 }
 

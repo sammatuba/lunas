@@ -86,6 +86,8 @@ export function LocateMessage({ status }: { status: LocateStatus }) {
 
 interface PlacePickerProps {
   places: readonly Place[] | null
+  /** The list of places did not arrive, so typing a city finds nothing yet. */
+  failed: boolean
   status: LocateStatus
   onLocate: () => void
   onPick: (place: string) => void
@@ -121,6 +123,7 @@ export function PlacePicker(props: PlacePickerProps) {
           onFocus={props.onNeedPlaces}
           onSubmit={() => {
             if (matches[0]) onPick(matches[0].id)
+            else if (!places) props.onNeedPlaces()
           }}
           placeholder={t({ en: 'Example: Dasmariñas', fil: 'Halimbawa: Dasmariñas' })}
           submit={{
@@ -130,6 +133,28 @@ export function PlacePicker(props: PlacePickerProps) {
           suggestions={matches.map((place) => placeSuggestion(place, () => onPick(place.id)))}
           value={text}
         />
+        {props.failed ? (
+          <div className="mt-3 rounded-xl border-2 border-destructive p-3" role="alert">
+            <p className="font-bold">
+              <T
+                en="No connection. Check your signal or load, then try again. In an emergency, call 911."
+                fil="Walang koneksyon. Tingnan ang signal o load, tapos subukan ulit. Kung emergency, tumawag sa 911."
+              />
+            </p>
+            <button
+              className="mt-2 min-h-11 rounded-xl border-2 border-primary px-4 font-bold text-primary hover:bg-accent"
+              onClick={props.onNeedPlaces}
+              type="button"
+            >
+              <T en="Try again" fil="Subukan ulit" />
+            </button>
+          </div>
+        ) : null}
+        {text.trim().length > 1 && !places && !props.failed ? (
+          <p className="mt-2 font-bold" role="status">
+            <T en="Loading the list of cities…" fil="Nilo-load ang listahan ng mga lungsod…" />
+          </p>
+        ) : null}
         {text.trim().length > 1 && places && matches.length === 0 ? (
           <p className="mt-2 font-bold" role="status">
             <T

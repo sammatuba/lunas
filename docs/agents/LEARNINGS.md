@@ -263,3 +263,19 @@ Entry format (one `##` block per learning):
 - Resolution: `matchEmergency` in `packages/care-guides` recognises the danger signs in English and Filipino, and the results lead with 911.
 - Guardrail: check — apps/web/tests/int/discovery.int.spec.ts
 - Status: automated
+
+## L-042: An emergency decides first, on every surface
+- Date: 2027-01-01
+- Symptom: The MCP server answered “snake bite” with the rabies washing advice, and “fever and seizure” with check-up clinics and no 911. The website did better with the same words.
+- Root cause: The website checked for an emergency before the kind of care, and the MCP server only after it. Snakes matched the word “bite”.
+- Resolution: `matchEmergency` and `emergencyNeed` in `packages/care-guides` decide for both. Small words are skipped, so “hindi siya makahinga” counts too.
+- Guardrail: check — apps/mcp/tests/mcp.test.ts
+- Status: automated
+
+## L-043: Never add an area code that the region contradicts
+- Date: 2027-01-01
+- Symptom: The Call button of a Quezon City hospital dialled a Davao number, made from “8246-21111”.
+- Root cause: Nine digits that start like a provincial area code got a leading zero, also in Metro Manila and for ranges such as “471-1881-85”.
+- Resolution: `packages/care-guides/src/phone.ts` reads the region first and cuts ranges and extensions before it counts digits. Compare all records before and after any change to these rules.
+- Guardrail: check — apps/web/tests/int/phone.int.spec.ts
+- Status: automated

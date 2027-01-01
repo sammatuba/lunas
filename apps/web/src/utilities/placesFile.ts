@@ -47,19 +47,40 @@ export function decodePlaces(file: PlacesFile): Place[] {
   }))
 }
 
+const PATIENCE_MS = 20_000
+
+async function fetchPlaces(): Promise<Place[]> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), PATIENCE_MS)
+  try {
+    const response = await fetch(PLACES_PATH, { signal: controller.signal })
+    if (!response.ok) throw new Error('Places request failed')
+    return decodePlaces((await response.json()) as PlacesFile)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 let loading: Promise<Place[]> | null = null
 
 /** Loads the list once per page. A failed load can be tried again. */
 export function loadPlaces(): Promise<Place[]> {
-  loading ??= fetch(PLACES_PATH)
-    .then((response) => {
-      if (!response.ok) throw new Error('Places request failed')
-      return response.json() as Promise<PlacesFile>
-    })
-    .then(decodePlaces)
-    .catch((error: unknown) => {
-      loading = null
-      throw error
-    })
+  loading ??= fetchPlaces().catch((error: unknown) => {
+    loading = null
+    throw error
+  })
   return loading
+}
+
+/** The list if it arrives in time. The load goes on, for the next search. */
+export function placesWithin(milliseconds: number): Promise<Place[] | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, milliseconds, null)
+    void loadPlaces()
+      .catch(() => null)
+      .then((list) => {
+        clearTimeout(timer)
+        resolve(list)
+      })
+  })
 }

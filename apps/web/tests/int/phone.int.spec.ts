@@ -15,6 +15,11 @@ describe('recorded phone numbers', () => {
     ['(02) 8123 4567 loc. 102', ['0281234567']],
     ['09171234567 09181234567', ['09171234567', '09181234567']],
     ['0917-123-4567, 0917 123 4567', ['09171234567']],
+    // Extensions written without a space, and the last digits of a range.
+    ['047 237 1275 loc1118', ['0472371275']],
+    ['(046)416-3010loc. 102', ['0464163010']],
+    ['044 940 7726/7990/7136 loc130', ['0449407726']],
+    ['471-1881-85', ['4711881']],
   ])('%s dials %j', (recorded, expected) => {
     expect(dial(recorded)).toEqual(expected)
   })
@@ -48,6 +53,8 @@ describe('recorded phone numbers', () => {
       { text: '8523-7123', tel: '0285237123', local: false },
     ])
     expect(facilityPhones({ region, phone: '523-7123' })).toEqual([])
+    // One digit too many: 082 is Davao, and this hospital is in Quezon City.
+    expect(facilityPhones({ region, phone: '8246-21111' })).toEqual([])
   })
 
   it('makes the Philippine General Hospital callable, from the PhilHealth list', () => {
@@ -57,6 +64,18 @@ describe('recorded phone numbers', () => {
       '0285237123',
       '0285548400',
     ])
+  })
+
+  it('never adds the area code of another province in Metro Manila', () => {
+    const added = registry
+      .filter((row) => row.region.includes('(NCR)') && row.province !== 'RIZAL')
+      .flatMap((row) => {
+        const recorded = `${row.phone} ${row.secondaryRecord?.phone}`.replace(/[^\d/,]/g, '')
+        return facilityPhones(row)
+          .filter(({ tel, mobile }) => !mobile && /^0[3-8]/.test(tel) && !recorded.includes(tel))
+          .map(({ tel }) => `${row.name}: ${tel}`)
+      })
+    expect(added).toEqual([])
   })
 
   it('gives nearly every recorded number a working Call button', () => {

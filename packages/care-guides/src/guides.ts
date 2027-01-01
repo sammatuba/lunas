@@ -1,3 +1,4 @@
+import { WHO_SNAKEBITE } from './emergency'
 import type { CareGuide, Source } from './types'
 
 /** When the sources below were last read. Shown on every guide. */
@@ -185,8 +186,8 @@ export const CARE_GUIDES: readonly CareGuide[] = [
     hue: 'orange',
     need: 'animal-bite',
     urgent: {
-      en: 'Wash the bite or scratch with soap and running water for 15 minutes. Go for treatment right away, even if it is small or not bleeding. Go too if an animal licked your eyes, mouth or broken skin.',
-      fil: 'Hugasan ng sabon at umaagos na tubig ang kagat o kalmot nang 15 minuto. Magpagamot agad, kahit maliit lang ito o hindi nagdurugo. Magpagamot din kung nadilaan ng hayop ang mata, bibig o sugat mo.',
+      en: 'Wash the bite or scratch with soap and running water for 15 minutes. Go for treatment right away, even if it is small or not bleeding. Go too if an animal licked your eyes, mouth or broken skin. Was it a snake? Go to a hospital emergency room now.',
+      fil: 'Hugasan ng sabon at umaagos na tubig ang kagat o kalmot nang 15 minuto. Magpagamot agad, kahit maliit lang ito o hindi nagdurugo. Magpagamot din kung nadilaan ng hayop ang mata, bibig o sugat mo. Ahas ba ang kumagat? Pumunta agad sa emergency room ng ospital.',
     },
     get: [
       { en: 'Rabies vaccine', fil: 'Bakuna kontra rabies' },
@@ -250,6 +251,7 @@ export const CARE_GUIDES: readonly CareGuide[] = [
         label: 'World Health Organization: Rabies (17 September 2026)',
         url: 'https://www.who.int/news-room/fact-sheets/detail/rabies',
       },
+      WHO_SNAKEBITE,
       BENEFITS_PAGE,
     ],
   },

@@ -58,6 +58,7 @@ self.addEventListener('install', (event) => {
       // If even this page cannot be saved, stop. The browser tries again when
       // the next page opens.
       await savePage(emergency)
+      if (!(await find(SHELL_CACHE, emergency))) throw new Error('No emergency page yet')
       const saved = await Promise.allSettled(others.map((url) => savePage(url)))
       // Activation deletes the older copies, so an update must be complete. On a
       // first visit, most of the pages are better than none.
@@ -177,6 +178,17 @@ async function cacheFirst(event) {
   return response
 }
 
+/** A weak signal on the first visit can leave pages out, and the browser never
+ * installs the same worker twice. Ask for them again while a page does load. */
+let filling = false
+async function fillGaps() {
+  if (filling) return
+  filling = true
+  for (const url of PRECACHE_URLS) {
+    if (!(await find(SHELL_CACHE, url))) await savePage(url).catch(() => {})
+  }
+}
+
 /** Instant paint from the saved copy, and a fresh one for the next visit. */
 async function staleWhileRevalidate(event, cacheName) {
   const network = fetch(event.request)
@@ -188,6 +200,7 @@ async function staleWhileRevalidate(event, cacheName) {
 
 async function networkFirstNavigation(event, { pathname, search }) {
   const network = fetch(event.request)
+  event.waitUntil(network.then(fillGaps).catch(() => {}))
   if (!PRECACHE_URLS.includes(pathname)) return network.catch(offlinePage)
   // A saved response keeps its full address, so one with a search is not saved.
   if (!search) {
@@ -210,9 +223,9 @@ async function networkFirstNavigation(event, { pathname, search }) {
 async function offlinePage() {
   return (
     (await find(SHELL_CACHE, '/offline')) ??
-    new Response('Offline. In an emergency, call 911.', {
-      status: 503,
-      headers: { 'Content-Type': 'text/plain' },
-    })
+    new Response(
+      '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Lunas</title><p style="font:1.5rem sans-serif">No connection. Walang koneksyon.</p><p style="font:bold 2rem sans-serif"><a href="tel:911">Emergency: 911</a></p></html>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+    )
   )
 }

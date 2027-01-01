@@ -17,10 +17,12 @@ import {
   careNeed,
   EMERGENCY_NUMBER,
   emergencyMarkdown,
+  emergencyNeed,
   facilityPhones,
   GUIDES_CHECKED,
   guideMarkdown,
   type Language,
+  matchEmergency,
   matchNeed,
   plainWords,
 } from '@lunas/care-guides'
@@ -42,12 +44,12 @@ import {
   normalizeSiteUrl,
   PLACE_ABBREVIATIONS,
   type PlaceName,
+  type RegionSpec,
   readPlaces,
   readSearchPlaces,
   regionNamedAsPlace,
   resolveCanonicalRegion,
   resolveCategorySlugs,
-  resolveRegionValues,
   type SearchArgs,
 } from './catalog'
 
@@ -368,13 +370,17 @@ function secondarySql(field: 'address' | 'cityMunicipality' | 'province'): strin
 /** Lowercase with "ñ" as "n" (the only accented letter recorded), so
  * "Paranaque" finds "PARAÑAQUE". SQLite's lower() leaves "Ñ" alone. */
 function foldSql(expression: string): string {
-  return `replace(replace(lower(${expression}), 'Ñ', 'n'), 'ñ', 'n')`
+  const swaps = ["'Ñ', 'n'", "'ñ', 'n'", "'''', ''", "'’', ''", "'.', ''"]
+  return swaps.reduce((sql, swap) => `replace(${sql}, ${swap})`, `lower(${expression})`)
 }
 
 /** The LIKE pattern for a word anywhere in a `foldSql` value. D1 refuses
  * patterns over 50 bytes, so a very long word matches by its start. */
 function containsPattern(text: string): string {
-  const folded = text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const folded = text
+    .normalize('NFD')
+    .replace(/[\p{M}'’.]/gu, '')
+    .toLowerCase()
   return `%${escapeLike(folded.slice(0, 24))}%`
 }
 
@@ -474,10 +480,23 @@ function regionIs(values: readonly string[]): Condition {
   return { sql: `region IN (${values.map(() => '?').join(', ')})`, binds: [...values] }
 }
 
+/** PhilHealth files these under a neighbouring regional office. A search in
+ * either region finds them, as on the website. */
+const FILED_ELSEWHERE: Readonly<Record<string, string>> = {
+  calabarzon: "province IN ('BATANGAS', 'RIZAL')",
+  'armm-barmm': "province LIKE 'COTABATO CITY%'",
+}
+
+function insideRegion({ slug, recordedValues }: RegionSpec): Condition {
+  const recorded = regionIs(recordedValues)
+  const filed = FILED_ELSEWHERE[slug]
+  return filed ? joinConditions([recorded, { sql: filed, binds: [] }], 'OR') : recorded
+}
+
 function provinceCondition(place: PlaceName): Condition {
   const { text } = place
   const region = regionNamedAsPlace(place)
-  if (region) return regionIs(region.recordedValues)
+  if (region) return insideRegion(region)
   if (place.city) return cityCondition(place, false)
   if (!place.isProvince) {
     // "Davao" or "Cotabato": part of several names, or a city given as a province.
@@ -527,13 +546,13 @@ function filtersOf(args: SearchArgs): Filter[] {
     ])
   }
   if (args.region) {
-    const values = resolveRegionValues(args.region)
+    const region = resolveCanonicalRegion(args.region)
     const written = holds('lower(region)', args.region.toLowerCase())
     // "Cebu" is a province, but people call it a region too.
     const places = readPlaces(args.region).map(provinceCondition)
     add('region', [
-      values
-        ? regionIs(values)
+      region
+        ? insideRegion(region)
         : joinConditions([written, ...(places[0] ? [joinConditions(places, 'AND')] : [])], 'OR'),
     ])
   }
@@ -571,6 +590,8 @@ const NOISE = new Set(
 
 interface Phrase {
   category?: string
+  /** The words describe an emergency, which decides the kind of care. */
+  urgent: boolean
   ownership?: SearchArgs['ownership']
   /** What is left: a place, a facility name, or nothing. */
   rest: string
@@ -578,17 +599,25 @@ interface Phrase {
 
 /** Reads "nakagat ako ng aso sa Cebu" as a kind of care and a place. */
 function readPhrase(text: string): Phrase {
-  const match = matchNeed(text)
-  const all = plainWords(text)
+  // "fever and seizure" is about the seizure, not about a check-up.
+  const left = matchEmergency(text)
+  const said = left ? left.join(' ') : text
+  const match = matchNeed(said)
+  const all = plainWords(said)
   const known = new Set(
     match ? plainWords([match.need.name.en, ...match.need.terms].join(' ')) : [],
   )
   const words = match?.rest ?? all
   return {
-    category: match?.need.slug ?? (all.some((word) => DANGER.has(word)) ? 'hospital' : undefined),
+    category: left
+      ? emergencyNeed(text)
+      : (match?.need.slug ?? (all.some((word) => DANGER.has(word)) ? 'hospital' : undefined)),
+    urgent: left !== null,
     ownership: words.map((word) => OWNERS.get(word)).find(Boolean),
     rest: words
       .filter((word) => ![known, NOISE, DANGER, OWNERS].some((group) => group.has(word)))
+      // "natuklaw ng ahas" says it twice.
+      .filter((word) => left === null || matchEmergency(word) === null)
       .join(' '),
   }
 }
@@ -704,7 +733,8 @@ async function explainEmpty(env: Env, args: SearchArgs): Promise<string> {
   )
   const counts = removable.length
     ? await env.REGISTRY.prepare(
-        `SELECT ${removable.map(({ arg, index }) => `SUM(${others(index)}) AS ${arg}`).join(', ')} FROM (SELECT ${filters.map(({ sql }, index) => `${sql} AS f${index}`).join(', ')} FROM facilities)`,
+        // Without MATERIALIZED, SQLite works out every condition again for each sum.
+        `WITH checked AS MATERIALIZED (SELECT ${filters.map(({ sql }, index) => `${sql} AS f${index}`).join(', ')} FROM facilities) SELECT ${removable.map(({ arg, index }) => `SUM(${others(index)}) AS ${arg}`).join(', ')} FROM checked`,
       )
         .bind(...filters.flatMap(({ binds }) => binds))
         .first<Record<string, number | null>>()
@@ -720,10 +750,12 @@ async function explainEmpty(env: Env, args: SearchArgs): Promise<string> {
 }
 
 /** What to say before a list, and the guide that explains the cost. */
-function firstStep(category?: string): { doFirst?: string; guideTopic?: string } {
+function firstStep(category?: string, urgent = false): { doFirst?: string; guideTopic?: string } {
   const guide = careGuide(careNeed(category)?.guide)
   const general = !category || category === 'hospital' || category === 'ambulance'
-  const doFirst = general ? EMERGENCY_FIRST : guide?.urgent?.en
+  const doFirst = [urgent || general ? EMERGENCY_FIRST : '', general ? '' : guide?.urgent?.en]
+    .filter(Boolean)
+    .join(' ')
   return { ...(doFirst ? { doFirst } : {}), ...(guide ? { guideTopic: guide.slug } : {}) }
 }
 
@@ -753,21 +785,35 @@ async function runTool(
         )
       }
 
-      let found = await findFacilities(env, read.args, limit, offset)
       const { query, ...filters } = read.args
       const phrase = query ? readPhrase(query) : null
+      // No facility is named after an emergency: "ahas" would find Barangay Maahas.
+      let found: Found = phrase?.urgent
+        ? { args: read.args, total: 0, rows: [] }
+        : await findFacilities(env, read.args, limit, offset)
       let suggestion: string | undefined
       if (found.total === 0 && phrase) {
         // "dog bite cebu" matches no record text, but it names a need and a place.
         const { rest } = phrase
         const meant = {
           ...filters,
-          category: filters.category ?? phrase.category,
+          // "snake bite" asked as an animal bite still needs a hospital. A caller
+          // who chose hospitals or ambulances has already understood.
+          category:
+            phrase.urgent && phrase.category === 'hospital' && filters.category !== 'ambulance'
+              ? 'hospital'
+              : (filters.category ?? phrase.category),
           ownership: filters.ownership ?? phrase.ownership,
         }
         const attempts: SearchArgs[] = [
           ...(rest && !filters.cityMunicipality ? [{ ...meant, cityMunicipality: rest }] : []),
           ...(rest ? [{ ...meant, query: rest }] : meant.category ? [meant] : []),
+          // In an emergency, hospitals in the place matter more than every word.
+          ...(rest &&
+          phrase.urgent &&
+          (filters.cityMunicipality || filters.province || filters.region)
+            ? [meant]
+            : []),
         ]
         for (const attempt of attempts) {
           const next = await findFacilities(env, attempt, limit, offset)
@@ -786,7 +832,7 @@ async function runTool(
         total: found.total,
         offset,
         limit,
-        ...firstStep(found.args.category),
+        ...firstStep(found.args.category, phrase?.urgent),
         ...(suggestion ? { suggestion } : {}),
         resultsUrl: buildResultsUrl(siteUrl, found.args),
         citation: {
@@ -968,7 +1014,9 @@ async function runTool(
           ],
         })
       }
-      if (topic === 'emergency') {
+      // An "emergency room bill" is about the bill, so only the whole topic counts.
+      const danger = matchEmergency(topic) !== null && emergencyNeed(topic) === 'hospital'
+      if (danger || /^(?:emergency(?: (?:room|number|hotline)s?)?|er|911)$/.test(topic)) {
         return toolResult(rpcId, {
           topic: 'emergency',
           language,

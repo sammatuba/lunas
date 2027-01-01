@@ -22,6 +22,23 @@ import { buildGuideJsonLd } from '@/utilities/guideSeo'
 
 type Args = { params: Promise<{ slug: string }> }
 
+const ASK_FIRST: Bilingual = {
+  en: 'Rules can change. Ask the clinic or PhilHealth before you go.',
+  fil: 'Puwedeng magbago ang patakaran. Magtanong muna sa clinic o PhilHealth bago pumunta.',
+}
+
+/** Nothing may say "ask before you go" where waiting is dangerous. */
+const NOTES: Partial<Record<string, Bilingual>> = {
+  'animal-bite': {
+    en: 'Rules can change. Ask about the cost when you are there.',
+    fil: 'Puwedeng magbago ang patakaran. Itanong ang bayad pagdating mo roon.',
+  },
+  'giving-birth': {
+    en: 'Rules can change. Ask the clinic or PhilHealth early, before labor starts.',
+    fil: 'Puwedeng magbago ang patakaran. Magtanong sa clinic o PhilHealth nang maaga, bago ka mag-labor.',
+  },
+}
+
 export const dynamicParams = false
 
 export function generateStaticParams() {
@@ -199,10 +216,7 @@ export default async function GuidePage({ params }: Args) {
           <SourceList
             checked={GUIDES_CHECKED}
             heading={GUIDE_WORDS.sources}
-            note={{
-              en: 'Rules can change. Ask the clinic or PhilHealth before you go.',
-              fil: 'Puwedeng magbago ang patakaran. Magtanong muna sa clinic o PhilHealth bago pumunta.',
-            }}
+            note={NOTES[guide.slug] ?? ASK_FIRST}
             sources={guide.sources}
           />
         </div>

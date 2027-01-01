@@ -745,7 +745,7 @@ test.describe('near me: ranked in the browser, coordinates never transmitted', (
     await page.getByRole('button', { name: 'Near me', exact: true }).click()
     await expect(page.getByText(`Around ${city.name}, ${city.within}`)).toBeVisible()
     await tile(page, 'hospital').click()
-    await expect(page.getByRole('heading', { name: 'Closest to you' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Near you', exact: true })).toBeVisible()
     await expect(cards(page).first()).toContainText(nearest(offering('hospital')).facility.name)
     await expect(cards(page).first()).toContainText('away')
     await expect(page.getByRole('heading', { name: `More in ${city.name}` })).toBeVisible()
