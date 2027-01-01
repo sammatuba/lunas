@@ -1,6 +1,7 @@
 import { namedFlavor, layers as protomapsLayers } from '@protomaps/basemaps'
 import { addProtocol, type StyleSpecification, setWorkerUrl } from 'maplibre-gl'
 import { Protocol } from 'pmtiles'
+import { nameLayers } from './names'
 
 const BASEMAP_SOURCE_ID = 'basemap'
 const BASEMAP_FLAVOR = 'light'
@@ -43,10 +44,19 @@ export interface LocalBasemapStyle {
   layers: StyleSpecification['layers']
 }
 
-export function createLocalBasemapStyle(basemapUrl: string): LocalBasemapStyle {
-  const basemapLayers = protomapsLayers(BASEMAP_SOURCE_ID, namedFlavor(BASEMAP_FLAVOR))
-  const layers = basemapLayers.filter(
-    (layer) => layer.type !== 'symbol',
+/**
+ * `fontFamily` is a CSS font-family list for the names on the map. The style
+ * has no `glyphs` or `sprite`, so nothing is fetched besides the archive.
+ */
+export function createLocalBasemapStyle(
+  basemapUrl: string,
+  fontFamily = 'sans-serif',
+): LocalBasemapStyle {
+  // Without a language, Protomaps leaves out its own name layers. Those need
+  // glyph files and an icon sheet; nameLayers() needs neither.
+  const basemapLayers = protomapsLayers(
+    BASEMAP_SOURCE_ID,
+    namedFlavor(BASEMAP_FLAVOR),
   ) as LocalBasemapStyle['layers']
 
   // The pinned basemap archive covers its clipped region only (for a local
@@ -71,10 +81,13 @@ export function createLocalBasemapStyle(basemapUrl: string): LocalBasemapStyle {
         attribution: ATTRIBUTION,
       },
     },
-    layers: layers.map((layer) =>
-      layer.type === 'background'
-        ? { ...layer, paint: { ...layer.paint, 'background-color': oceanColor } }
-        : layer,
-    ),
+    layers: [
+      ...basemapLayers.map((layer) =>
+        layer.type === 'background'
+          ? { ...layer, paint: { ...layer.paint, 'background-color': oceanColor } }
+          : layer,
+      ),
+      ...nameLayers(BASEMAP_SOURCE_ID, fontFamily),
+    ],
   }
 }

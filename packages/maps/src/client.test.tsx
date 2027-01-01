@@ -119,7 +119,9 @@ vi.mock('maplibre-gl', () => {
     remove() {
       this.removed += 1
     }
-    constructor() {
+    options: unknown
+    constructor(options: unknown) {
+      this.options = options
       instances.push(this)
     }
   }
@@ -181,6 +183,7 @@ interface FakeMap {
   sourceFeatures: Array<Record<string, unknown>>
   canvas: { style: { cursor: string } }
   removed: number
+  options: Record<string, unknown>
 }
 
 interface FakeMarker {
@@ -302,10 +305,10 @@ describe('FacilityMap', () => {
     expect(map.sources[0]).toMatchObject({ id: 'facilities' })
     expect(map.sources[1]).toMatchObject({ id: 'user-location' })
     expect(map.layers.map((layer) => (layer as { id: string }).id)).toEqual([
+      'user-location-ring',
       'selection-halo',
       'hover-ring',
       'facilities-circle',
-      'user-location-ring',
       'user-location-circle',
     ])
     expect(map.controls).toHaveLength(1)
@@ -339,7 +342,9 @@ describe('FacilityMap', () => {
 
   it('renders the selected facility through the circle-color case expression', async () => {
     const map = await loadSuccessfully()
-    const layer = map.layers[2] as {
+    const layer = map.layers.find(
+      (entry) => (entry as { id: string }).id === 'facilities-circle',
+    ) as {
       paint: { 'circle-color': unknown[] }
     }
     const expression = layer.paint['circle-color'] as unknown[]
@@ -392,7 +397,7 @@ describe('FacilityMap', () => {
     expect(map.filters.get('selection-halo')).toEqual([
       '==',
       ['get', 'facilityId'],
-      ['literal', null],
+      ['literal', false],
     ])
   })
 
@@ -435,7 +440,7 @@ describe('FacilityMap', () => {
     await act(async () => {
       map.emit('mouseleave')
     })
-    expect(map.filters.get('hover-ring')).toEqual(['==', ['get', 'facilityId'], ['literal', null]])
+    expect(map.filters.get('hover-ring')).toEqual(['==', ['get', 'facilityId'], ['literal', false]])
   })
 
   it('reports fetch and format failures as an error status', async () => {
@@ -610,7 +615,65 @@ describe('FacilityMap', () => {
     })
   })
 
-  it('flies to focusCenter on load instead of the nationwide bounds and on later changes', async () => {
+  it('names the visitor position in the given language and drops the name with it', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => FACILITIES_OK })
+    const userLocation = { latitude: 10.3, longitude: 123.9 }
+    await renderMap({ userLocation, userLocationLabel: 'You' })
+    const before = markers.length
+    await act(async () => {
+      lastMap().emit('load')
+    })
+    const labels = () =>
+      markers.slice(before).map((marker) => ({
+        text: (marker.options as { element: HTMLElement }).element.textContent,
+        at: marker.lngLat,
+        shown: marker.removedCount === 0,
+      }))
+    expect(labels()).toEqual([{ text: 'You', at: [123.9, 10.3], shown: true }])
+
+    await renderMap({ userLocation, userLocationLabel: 'Ikaw' })
+    expect(labels().filter((label) => label.shown)).toEqual([
+      { text: 'Ikaw', at: [123.9, 10.3], shown: true },
+    ])
+
+    await renderMap({ userLocation: null, userLocationLabel: 'Ikaw' })
+    expect(labels().filter((label) => label.shown)).toEqual([])
+  })
+
+  it('leaves the visitor position without a name when no label is given', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => FACILITIES_OK })
+    await renderMap({ userLocation: { latitude: 10.3, longitude: 123.9 } })
+    const before = markers.length
+    await act(async () => {
+      lastMap().emit('load')
+    })
+    expect(markers).toHaveLength(before)
+  })
+
+  it('opens on the wanted view, so the zoom levels on the way are never downloaded', async () => {
+    const focusBounds = {
+      southWest: { latitude: 5, longitude: 117 },
+      northEast: { latitude: 19, longitude: 127 },
+    }
+    fetchMock.mockResolvedValue({ ok: true, json: async () => FACILITIES_OK })
+    await renderMap({ focusBounds })
+    expect(lastMap().options).toMatchObject({
+      bounds: [
+        [117, 5],
+        [127, 19],
+      ],
+      fitBoundsOptions: { padding: 48, maxZoom: 13 },
+    })
+    await act(async () => {
+      root.unmount()
+    })
+    root = createRoot(host)
+    await renderMap({ focusBounds, focusCenter: { latitude: 14.6, longitude: 121, zoom: 15 } })
+    expect(lastMap().options).toMatchObject({ center: [121, 14.6], zoom: 15 })
+    expect(lastMap().options).not.toHaveProperty('bounds')
+  })
+
+  it('goes to focusCenter on load instead of the nationwide bounds and flies there on later changes', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => FACILITIES_OK })
     await renderMap({ focusCenter: { latitude: 14.6, longitude: 121.0, zoom: 14 } })
     const map = lastMap()
@@ -618,7 +681,7 @@ describe('FacilityMap', () => {
       map.emit('load')
     })
     expect(map.flyToCalls).toEqual([
-      { center: [121.0, 14.6], zoom: 14, duration: 900, essential: true },
+      { center: [121.0, 14.6], zoom: 14, duration: 0, essential: true },
     ])
 
     await act(async () => {
@@ -767,10 +830,27 @@ describe('FacilityMap', () => {
     await act(async () => {
       map.emit('load')
     })
-    expect(map.flyToCalls[0]).toMatchObject({ duration: 0 })
-    // The pulse loop stays off; the halo layer renders its static ring instead.
-    const halo = map.layers[0] as { paint: { 'circle-radius': number; 'circle-opacity': number } }
-    expect(halo.paint['circle-radius']).toBe(16)
-    expect(halo.paint['circle-opacity']).toBe(0.35)
+    await renderMap({ focusCenter: { latitude: 10.3, longitude: 123.9 } })
+    await renderMap({
+      focusBounds: {
+        southWest: { latitude: 9, longitude: 120 },
+        northEast: { latitude: 12, longitude: 124 },
+      },
+    })
+    expect(map.flyToCalls.at(-1)).toMatchObject({ center: [123.9, 10.3], duration: 0 })
+    expect(map.fitBoundsCalls.at(-1)?.options).toMatchObject({ duration: 0 })
+  })
+
+  it('lets the map come to rest while a facility is selected', async () => {
+    const frame = vi.fn<() => number>(() => 1)
+    vi.stubGlobal('requestAnimationFrame', frame)
+    const map = await loadSuccessfully()
+    await renderMap({ selectedFacilityId: 'f-1' })
+    expect(map.filters.get('selection-halo')).toEqual([
+      '==',
+      ['get', 'facilityId'],
+      ['literal', 'f-1'],
+    ])
+    expect(frame).not.toHaveBeenCalled()
   })
 })

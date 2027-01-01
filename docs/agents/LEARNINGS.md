@@ -223,3 +223,43 @@ Entry format (one `##` block per learning):
 - Resolution: `scripts/bin/wslpath` fails at once inside `mise` commands; `cf-deploy.mjs` limits how long wrangler may run and stops when the bucket or map upload fails.
 - Guardrail: check — apps/web/scripts/cf-deploy.mjs
 - Status: automated
+
+## L-037: Distance ranking hides facilities that have no coordinates
+- Date: 2027-01-01
+- Symptom: “Near me” showed the same few places. Nine in ten facilities, PhilHealth-only clinics above all, never appeared.
+- Root cause: Only DOH hospital records carry coordinates, and the nearby list was ranked by distance alone.
+- Resolution: `utilities/places.ts` groups the recorded city names, the browser picks the visitor's city, and the list is the closest mapped facilities followed by the whole city.
+- Guardrail: check — apps/web/tests/int/places.int.spec.ts
+- Status: automated
+
+## L-038: Recorded phone fields are text, not numbers
+- Date: 2027-01-01
+- Symptom: Call links dialled nothing, or two numbers joined together.
+- Root cause: One field may hold several numbers, a local extension, a country code without its area code, or a Metro Manila number from before the eighth digit.
+- Resolution: `packages/care-guides/src/phone.ts` reads each number it can prove complete and shows the rest as recorded text. It never adds a missing digit. When the DOH number is incomplete, the matched PhilHealth record's number is offered. The website and the MCP server share these rules.
+- Guardrail: check — apps/web/tests/int/phone.int.spec.ts
+- Status: automated
+
+## L-039: A page saved by its full address keeps searches on a shared phone
+- Date: 2027-01-01
+- Symptom: The offline cache held one copy of the home page for every search, HIV and TB searches included.
+- Root cause: The service worker stored each navigation under its full URL, query included. A saved response also keeps its address in `response.url`, so saving it under a clean path was not enough.
+- Resolution: `public/sw.js` saves only a fixed list of pages, never one opened with a query, and never a facility or category page.
+- Guardrail: check — apps/web/tests/e2e/frontend.e2e.spec.ts
+- Status: automated
+
+## L-040: A not-found page inside a route group is never published
+- Date: 2027-01-01
+- Symptom: Every dead link showed Next's bare “404 This page could not be found”, in English, without the header or 911.
+- Root cause: The root layout lives in `(frontend)`, so `(frontend)/not-found.tsx` serves only that group. The static export writes `404.html` from a global page, which did not exist.
+- Resolution: `app/global-not-found.tsx` wraps the same page in the layout, with `experimental.globalNotFound` on.
+- Guardrail: check — apps/web/tests/e2e/frontend.e2e.spec.ts
+- Status: automated
+
+## L-041: Test the words of a frightened person, not the words of the directory
+- Date: 2027-01-01
+- Symptom: “heart attack” and “stroke” answered “0 places found. Check the spelling.”
+- Root cause: The search knew categories, places and names. Nobody had typed an emergency into it.
+- Resolution: `matchEmergency` in `packages/care-guides` recognises the danger signs in English and Filipino, and the results lead with 911.
+- Guardrail: check — apps/web/tests/int/discovery.int.spec.ts
+- Status: automated

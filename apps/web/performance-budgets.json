@@ -1,19 +1,26 @@
 {
-  "note": "Transfer budgets in bytes per route and resource type, set by `mise run perf:ratchet` from the latest perf:audit run: ceil(median transferSize * 1.10 / 1024) * 1024. Existing lower values are never raised automatically. The audit origin (scripts/static-server.mjs) serves the export with gzip, matching the compressed transfer in production. Documents are hand-baselined from cold visits (PERF_RATCHET_SKIP_TYPES=document). The landing page fetches bounded result pages and ranks distances in the browser. The total includes the map bundle when it loads during the audit.",
+  "note": "Transfer budgets in bytes per route and resource type, set by `mise run perf:ratchet` from the latest perf:audit run: ceil(median transferSize * 1.10 / 1024) * 1024. Existing lower values are never raised automatically. The audit origin (scripts/static-server.mjs) serves the export with gzip, matching the compressed transfer in production. Documents are hand-baselined from cold visits (PERF_RATCHET_SKIP_TYPES=document). The landing page fetches bounded result pages and ranks distances in the browser. The map is not part of these pages: a phone downloads it only when asked. Lighthouse counts the pictogram sheet (public/pictograms.svg) in the total, not as an image. The document budget of /about went from 13312 to 17408 on 2027-01-01, for the header, footer and emergency links in two languages.",
   "routes": {
     "/": {
       "document": 15360,
-      "font": 155648,
+      "font": 37888,
       "image": 0,
-      "script": 491520,
-      "total": 1422336
+      "script": 244736,
+      "total": 330752
     },
     "/about": {
-      "document": 13312,
-      "font": 155648,
+      "document": 17408,
+      "font": 37888,
       "image": 0,
       "script": 205824,
-      "total": 392192
+      "total": 293888
+    },
+    "/emergency": {
+      "document": 20480,
+      "font": 37888,
+      "image": 0,
+      "script": 205824,
+      "total": 299008
     }
   }
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import { T } from '@/components/T'
 import {
   Select,
   SelectContent,
@@ -21,23 +22,27 @@ export const ThemeSelector: React.FC = () => {
 
   return (
     <div className="flex shrink-0 items-center gap-2" data-requires-js="">
-      <label className="text-sm font-medium" htmlFor="footer-theme">
-        Theme
+      <label htmlFor="footer-theme">
+        <T en="Theme" fil="Kulay" />
       </label>
       <Select
         onValueChange={onThemeChange}
         value={preference === undefined ? '' : (preference ?? 'auto')}
       >
         <SelectTrigger
-          className="w-24 gap-2 border-background/70 bg-transparent text-background transition-shadow data-[placeholder]:text-background focus-visible:ring-background focus-visible:ring-offset-foreground"
+          className="h-11 w-32 gap-2 border-current/60 bg-transparent text-inherit transition-shadow data-[placeholder]:text-inherit focus-visible:ring-current"
           id="footer-theme"
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="auto">Auto</SelectItem>
-          <SelectItem value="light">Light</SelectItem>
-          <SelectItem value="dark">Dark</SelectItem>
+          <SelectItem value="light">
+            <T en="Light" fil="Maliwanag" />
+          </SelectItem>
+          <SelectItem value="dark">
+            <T en="Dark" fil="Madilim" />
+          </SelectItem>
         </SelectContent>
       </Select>
     </div>

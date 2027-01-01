@@ -1,6 +1,8 @@
-import { CheckCircle2, ShieldCheck, Terminal } from 'lucide-react'
+import { CheckCircle2, ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next/types'
 import { JsonLd } from '@/components/JsonLd'
+import { PageHead } from '@/components/PageHead'
+import { T } from '@/components/T'
 import { buildBreadcrumbJsonLd, MCP_ENDPOINT_URL, siteUrl } from '@/utilities/facilitySeo'
 
 const MCP_TOOLS = [
@@ -22,7 +24,12 @@ const MCP_TOOLS = [
   {
     name: 'list_categories',
     summary:
-      'Return all 7 care groups and 26 valid category slugs with live counts and directory URLs.',
+      'Return all 26 care categories with their plain English and Filipino names, the everyday words that mean them, live counts and directory URLs.',
+  },
+  {
+    name: 'get_care_guide',
+    summary:
+      'Return a sourced plain-language guide in English or Filipino: free medicine (GAMOT), check-ups (YAKAP), hospital bills, dialysis, childbirth, animal bites and more, or the emergency numbers and danger signs.',
   },
   {
     name: 'registry_summary',
@@ -47,29 +54,18 @@ export default function McpServerPage() {
         )}
       />
 
-      <section className="border-b border-border/60 bg-primary/5 dark:bg-primary/10">
-        <div className="container pb-10 pt-12">
-          <div className="max-w-3xl">
-            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-              <Terminal aria-hidden="true" className="size-3.5" />
-              Model Context Protocol · Streamable HTTP
-            </p>
-            <h1 className="text-4xl font-semibold tracking-tight">Lunas Remote MCP Server</h1>
-            <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
-              Connect ChatGPT, Claude, Gemini, Cursor, or any MCP-compatible AI assistant directly
-              to the official Philippine DOH NHFR and PhilHealth health facility dataset —
-              read-only, public, zero-auth, and citation-backed.
-            </p>
-          </div>
-        </div>
-      </section>
+      <PageHead title={<T en="Lunas for AI apps" fil="Lunas para sa AI apps" />}>
+        Connect ChatGPT, Claude, Gemini, Cursor or any other MCP client to the official DOH and
+        PhilHealth facility records and to the Lunas benefit guides. Public, read-only, no sign-in,
+        and every answer has a link to cite.
+      </PageHead>
 
-      <div className="container max-w-4xl space-y-12 pt-10">
+      <div className="container space-y-12 pt-10 *:max-w-4xl" lang="en">
         <section aria-labelledby="endpoint-heading">
-          <h2 className="mb-3 text-2xl font-semibold" id="endpoint-heading">
+          <h2 className="mb-3 text-2xl" id="endpoint-heading">
             Connection details
           </h2>
-          <dl className="grid gap-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs">
+          <dl className="grid gap-3 rounded-xl border border-border bg-card p-5">
             <div className="grid gap-1 sm:grid-cols-[12rem_1fr]">
               <dt className="text-muted-foreground">MCP Endpoint</dt>
               <dd className="break-all font-mono font-medium text-primary">{MCP_ENDPOINT_URL}</dd>
@@ -109,26 +105,26 @@ export default function McpServerPage() {
         </section>
 
         <section aria-labelledby="clients-heading">
-          <h2 className="mb-3 text-2xl font-semibold" id="clients-heading">
+          <h2 className="mb-3 text-2xl" id="clients-heading">
             Install in ChatGPT, Claude, Gemini &amp; MCP clients
           </h2>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-lg border border-border bg-card p-5 shadow-xs">
-              <h3 className="font-semibold">Claude &amp; ChatGPT</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            <div className="rounded-lg border border-border bg-card p-5">
+              <h3 className="text-lg">Claude &amp; ChatGPT</h3>
+              <p className="mt-2 leading-relaxed text-muted-foreground">
                 Add a custom remote MCP connector pointing to{' '}
                 <code className="font-mono wrap-anywhere text-foreground">
                   {endpoint.origin}
                   <wbr />
                   {endpoint.pathname}
                 </code>{' '}
-                with no authentication. All 5 tools expose explicit read-only annotations (
-                <code className="font-mono">readOnlyHint: true</code>).
+                with no authentication. All {MCP_TOOLS.length} tools expose explicit read-only
+                annotations (<code className="font-mono">readOnlyHint: true</code>).
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-card p-5 shadow-xs">
-              <h3 className="font-semibold">Gemini CLI</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            <div className="rounded-lg border border-border bg-card p-5">
+              <h3 className="text-lg">Gemini CLI</h3>
+              <p className="mt-2 leading-relaxed text-muted-foreground">
                 Install the Lunas Gemini extension directly from GitHub:
               </p>
               <pre className="mt-2 rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
@@ -138,8 +134,8 @@ export default function McpServerPage() {
               </pre>
             </div>
           </div>
-          <div className="mt-4 rounded-lg border border-border bg-card p-5 shadow-xs">
-            <h3 className="font-semibold">Generic MCP client config (JSON)</h3>
+          <div className="mt-4 rounded-lg border border-border bg-card p-5">
+            <h3 className="text-lg">Generic MCP client config (JSON)</h3>
             <pre className="mt-2 rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">
               {JSON.stringify(
                 {
@@ -157,13 +153,40 @@ export default function McpServerPage() {
           </div>
         </section>
 
+        <section aria-labelledby="links-heading">
+          <h2 className="mb-3 text-2xl" id="links-heading">
+            Links and plain text
+          </h2>
+          <p className="text-muted-foreground">
+            An agent without MCP can send a person straight to a result. The link opens the list and
+            asks for the city if none is given.
+          </p>
+          <dl className="mt-3 grid gap-3 rounded-lg border border-border bg-card p-5">
+            {[
+              [`${base}/?category=animal-bite`, 'Animal bite centers; the page asks where'],
+              [
+                `${base}/?category=dialysis&place=cebu-city&owner=Government`,
+                'Government dialysis centers in Cebu City',
+              ],
+              [`${base}/benefits/free-medicine.md`, 'Any guide as Markdown, English and Filipino'],
+              [`${base}/emergency.md`, 'Emergency numbers and danger signs as Markdown'],
+              [`${base}/data/places.json`, 'Every city, province and region id for ?place='],
+            ].map(([link, use]) => (
+              <div key={link}>
+                <dt className="break-all font-mono text-sm text-primary">{link}</dt>
+                <dd className="text-muted-foreground">{use}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
         <section aria-labelledby="tools-heading">
-          <h2 className="mb-3 text-2xl font-semibold" id="tools-heading">
-            Exposed tools (5 read-only)
+          <h2 className="mb-3 text-2xl" id="tools-heading">
+            Tools ({MCP_TOOLS.length}, all read-only)
           </h2>
           <ul className="space-y-3">
             {MCP_TOOLS.map((tool) => (
-              <li className="rounded-lg border border-border bg-card p-4 shadow-xs" key={tool.name}>
+              <li className="rounded-lg border border-border bg-card p-4" key={tool.name}>
                 <div className="flex flex-wrap items-center gap-2">
                   <code className="font-mono text-sm font-semibold text-primary">{tool.name}</code>
                   <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
@@ -171,15 +194,13 @@ export default function McpServerPage() {
                     read-only · idempotent
                   </span>
                 </div>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-                  {tool.summary}
-                </p>
+                <p className="mt-1.5 leading-relaxed text-muted-foreground">{tool.summary}</p>
               </li>
             ))}
           </ul>
         </section>
 
-        <p className="flex items-start gap-2 text-sm text-muted-foreground">
+        <p className="flex items-start gap-2 text-muted-foreground">
           <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
           <span>
             Every MCP response takes its values from official DOH NHFR and PhilHealth snapshots and
@@ -205,9 +226,9 @@ export default function McpServerPage() {
 
 export function generateMetadata(): Metadata {
   return {
-    title: 'MCP Server',
+    title: 'MCP server for AI apps',
     description:
-      'Connect ChatGPT, Claude, Gemini, or any MCP client to Lunas (https://lunas.sammatuba.com/mcp) to search 15,100+ official Philippine DOH NHFR and PhilHealth health facilities.',
+      'Connect ChatGPT, Claude, Gemini, or any MCP client to Lunas (https://lunas.sammatuba.com/mcp) to search 15,100+ official Philippine DOH NHFR and PhilHealth health facilities and sourced benefit guides.',
     alternates: {
       canonical: '/mcp-server',
     },

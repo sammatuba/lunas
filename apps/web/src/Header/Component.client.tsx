@@ -1,62 +1,93 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import React from 'react'
 import { Logo } from '@/components/Logo/Logo'
+import { Pictogram } from '@/components/Pictogram'
+import { T } from '@/components/T'
+import { LanguageToggle } from '@/providers/Language/LanguageToggle'
+import { cn } from '@/utilities/ui'
+import type { NavItem } from './Component'
 
-interface HeaderClientProps {
-  navItems: ReadonlyArray<{ href: string; label: string; compactLabel?: string }>
+interface NavProps {
+  navItems: readonly NavItem[]
 }
 
-export const HeaderClient: React.FC<HeaderClientProps> = ({ navItems }) => {
+function useIsActive() {
   const pathname = usePathname()
+  return (item: NavItem) =>
+    pathname === item.href || item.covers.some((path) => pathname.startsWith(path))
+}
 
+// Internal navigation is plain anchors: the site is a set of prerendered
+// documents, so no router payloads are ever fetched.
+export function HeaderClient({ navItems }: NavProps) {
+  const isActive = useIsActive()
   return (
-    <header className="sticky top-0 z-40 border-b border-border/60 bg-background">
-      <div className="container flex items-center justify-between gap-1 py-2.5">
-        {/* Internal navigation is plain anchors: the site is a prerendered
-            multi-page document set (Amendment 4). The app-router client
-            runtime stays mounted for the active-path highlight, but with no
-            Links mounted it never fetches RSC payloads or route trees. */}
-        <a
-          href="/"
-          className="flex h-11 items-center rounded-md focus-visible:outline-offset-4"
-          aria-label="Lunas — home"
-        >
-          {/* No invert filter: the Logo is a token-colored wordmark, not an
-              image that needs inverting on dark header themes. */}
-          <Logo textClassName="hidden sm:inline" />
+    <header className="sticky top-0 z-40 border-b border-border bg-card">
+      <div className="container flex items-center justify-between gap-3 py-1.5">
+        <a aria-label="Lunas — home" className="flex min-h-11 items-center rounded-lg" href="/">
+          <Logo />
         </a>
-        <nav
-          aria-label="Primary"
-          className="flex flex-wrap items-center justify-end min-[23rem]:gap-1"
-        >
-          {navItems.map((item) => {
-            const active = pathname === item.href
-            return (
-              <a
-                aria-current={active ? 'page' : undefined}
-                className={`rounded-md px-1 py-3 text-sm font-medium min-[23rem]:px-2 transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:px-3 ${
-                  active
-                    ? 'bg-accent/50 text-foreground underline decoration-primary decoration-2 underline-offset-4'
-                    : 'text-muted-foreground'
-                }`}
-                href={item.href}
-                key={item.href}
-              >
-                {item.compactLabel ? (
-                  <>
-                    <span className="min-[27rem]:hidden">{item.compactLabel}</span>
-                    <span className="hidden min-[27rem]:inline">{item.label}</span>
-                  </>
-                ) : (
-                  item.label
-                )}
-              </a>
-            )
-          })}
-        </nav>
+        <div className="flex items-center gap-1">
+          <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+            {navItems.map((item) => {
+              const active = isActive(item)
+              const emergency = item.href === '/emergency'
+              return (
+                <a
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-bold transition-colors hover:bg-accent',
+                    emergency && 'text-destructive',
+                    active &&
+                      'underline decoration-[3px] underline-offset-8 decoration-current text-primary',
+                    active && emergency && 'text-destructive',
+                  )}
+                  href={item.href}
+                  key={item.href}
+                >
+                  <Pictogram className="size-6" sign={item.sign} />
+                  <T {...item.label} />
+                </a>
+              )
+            })}
+          </nav>
+          <LanguageToggle />
+        </div>
       </div>
     </header>
+  )
+}
+
+export function TabBar({ navItems }: NavProps) {
+  const isActive = useIsActive()
+  return (
+    <nav
+      aria-label="Main places"
+      data-tab-bar=""
+      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-3 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+    >
+      {navItems.map((item) => {
+        const active = isActive(item)
+        const emergency = item.href === '/emergency'
+        return (
+          <a
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              'flex h-16 flex-col items-center justify-center gap-0.5 border-t-4 border-transparent text-sm font-bold',
+              emergency ? 'text-destructive' : active ? 'text-primary' : 'text-muted-foreground',
+              active && 'border-current',
+            )}
+            href={item.href}
+            key={item.href}
+          >
+            <Pictogram className="size-7" sign={item.sign} />
+            <span>
+              <T {...item.label} />
+            </span>
+          </a>
+        )
+      })}
+    </nav>
   )
 }

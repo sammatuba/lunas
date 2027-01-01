@@ -1,37 +1,21 @@
-'use client'
-
+import { careNeed, facilityPhones } from '@lunas/care-guides'
 import { formatDistance } from '@lunas/maps/geo'
-import { googleMapsDirectionsUrl, SAKAY_APP_URL } from '@lunas/maps/navigation'
-import {
-  ArrowRight,
-  BedDouble,
-  CircleCheck,
-  ExternalLink,
-  MoreHorizontal,
-  Navigation,
-  Phone,
-  TrainFront,
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { categoryLabel, categorySlugsOf } from '@/utilities/categories'
+import { ChevronRight, MapPin, Navigation, Phone } from 'lucide-react'
+import { Pictogram } from '@/components/Pictogram'
+import { T } from '@/components/T'
+import { categorySlugsOf } from '@/utilities/categories'
+import { directionsUrl } from '@/utilities/directions'
 
-/**
- * The structural subset of a facility record the card renders. Both the full
- * contract record (server pages) and the compact index entry (the discovery
- * client) satisfy it, so one card serves every surface.
- */
+/** The part of a facility record a card shows. Registry pages and search
+ * results both have it, so one card serves every list. */
 export interface FacilityCardFacility {
   facilityId: string
   name: string
   facilityType: string
   categories?: string | null
+  categoriesResolved?: string | null
   ownership?: string | null
+  address?: string | null
   cityMunicipality: string
   province: string
   serviceCapability?: string | null
@@ -39,205 +23,146 @@ export interface FacilityCardFacility {
   latitude: number | null
   longitude: number | null
   phone?: string | null
+  altPhone?: string | null
+  secondaryRecord?: { phone: string | null } | null
+  region?: string | null
 }
 
 export interface FacilityCardProps {
   facility: FacilityCardFacility
-  /** Present when ranked from the visitor's in-browser location. */
+  /** The category the visitor asked for; it leads the card. */
+  need?: string | null
+  /** Known only when the visitor shared a location. */
   distanceKm?: number
-  isSelected?: boolean
-  /** When provided, the card body becomes a selection button (client consumers). */
-  onSelect?: (facilityId: string) => void
-  /** Show Navigate/Commute/sakay hand-offs (requires recorded coordinates). */
-  showNavigation?: boolean
-  /** Optional photo/fallback tile (featured cards); rendered beside the body. */
-  photo?: React.ReactNode
 }
 
-/** Emergency categories keep their warning-state chip wherever they appear. */
-const EMERGENCY_CATEGORY_PATTERN = /animal-bite/
+const actionClass =
+  'flex min-h-16 flex-col items-center justify-center gap-1 px-1 py-2 text-center font-bold leading-tight hover:bg-accent focus-visible:-outline-offset-2'
 
-export function FacilityCard({
-  facility,
-  distanceKm,
-  isSelected = false,
-  onSelect,
-  showNavigation = false,
-  photo,
-}: FacilityCardProps) {
-  const hasCoordinates = facility.latitude !== null && facility.longitude !== null
+const OWNERSHIP = {
+  Government: { en: 'Government', fil: 'Gobyerno' },
+  Private: { en: 'Private', fil: 'Pribado' },
+} as const
+
+export function OwnershipLabel({ value }: { value: string }) {
+  return value === 'Government' || value === 'Private' ? <T {...OWNERSHIP[value]} /> : value
+}
+
+export function FacilityCard({ facility, need, distanceKm }: FacilityCardProps) {
+  const slugs = categorySlugsOf(facility)
+  const lead = careNeed(need && slugs.includes(need) ? need : slugs[0])
+  const others = slugs.filter((slug) => slug !== lead?.slug)
+  const [phone] = facilityPhones(facility)
+  const hasLocation = facility.latitude !== null && facility.longitude !== null
   const detailHref = `/facilities/${encodeURIComponent(facility.facilityId)}`
-  const categorySlugs = categorySlugsOf(facility).slice(0, 3)
-  const hiddenCategoryCount = Math.max(0, categorySlugsOf(facility).length - categorySlugs.length)
-
-  const actionButtonClass = 'min-h-9'
-
-  const body = (
-    <>
-      <span className="flex items-start justify-between gap-2">
-        <span className="wrap-anywhere font-semibold leading-snug">{facility.name}</span>
-        {isSelected ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-            <CircleCheck aria-hidden="true" className="size-3.5" />
-            Selected
-          </span>
-        ) : null}
-      </span>
-      <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-        {/* Category chips are token states (VISUAL-STANDARD rules 1/8): the
-            accent hue for the primary category, the warning state when an
-            emergency category (animal bite) is present. */}
-        {categorySlugs.map((slug) =>
-          EMERGENCY_CATEGORY_PATTERN.test(slug) ? (
-            <span
-              className="inline-flex items-center rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning"
-              key={slug}
-            >
-              {categoryLabel(slug)}
-            </span>
-          ) : (
-            <span
-              className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-              key={slug}
-            >
-              {categoryLabel(slug)}
-            </span>
-          ),
-        )}
-        {hiddenCategoryCount > 0 ? (
-          <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            +{hiddenCategoryCount}
-          </span>
-        ) : null}
-        {facility.ownership ? (
-          <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
-            {facility.ownership}
-          </span>
-        ) : null}
-        <span className="text-sm text-muted-foreground">
-          {facility.cityMunicipality}, {facility.province}
-        </span>
-      </span>
-      <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        {facility.serviceCapability !== null ? (
-          <span className="inline-flex items-center rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
-            {facility.serviceCapability}
-          </span>
-        ) : null}
-        {facility.bedCapacity !== null ? (
-          <span className="inline-flex items-center gap-1 text-muted-foreground">
-            <BedDouble aria-hidden="true" className="size-4" />
-            {facility.bedCapacity} beds
-          </span>
-        ) : null}
-        {distanceKm !== undefined ? (
-          <span className="inline-flex items-center gap-1 font-medium">
-            <Navigation aria-hidden="true" className="size-4" />
-            {formatDistance(distanceKm)} away
-          </span>
-        ) : null}
-      </span>
-    </>
-  )
+  // "Call" alone means little in a screen reader's list of links.
+  const forName = <span className="sr-only">{facility.name}</span>
+  const place = [facility.address, facility.cityMunicipality, facility.province]
+    .filter((part, index, parts) => part && parts.indexOf(part) === index)
+    .join(', ')
 
   return (
     <article
-      className={`flex h-full flex-col rounded-lg border bg-card shadow-xs transition-[border-color,box-shadow,transform] duration-200 ${
-        isSelected
-          ? 'border-transparent ring-2 ring-ring ring-offset-2 ring-offset-background'
-          : 'border-border hover:-translate-y-0.5 hover:border-input hover:shadow-sm'
-      }`}
+      className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-card"
+      data-hue={lead?.hue ?? 'blue'}
     >
-      {onSelect ? (
-        <button
-          className="flex w-full items-stretch gap-3 rounded-t-lg px-4 py-4 text-left"
-          onClick={() => onSelect(facility.facilityId)}
-          type="button"
-        >
-          {photo}
-          <span className="min-w-0 flex-1">{body}</span>
-        </button>
-      ) : (
-        <div className="flex items-start gap-3 p-4">
-          {photo}
-          <div className="min-w-0 flex-1 break-words">{body}</div>
-        </div>
-      )}
-      <div className="mt-auto flex flex-wrap gap-2 px-4 pb-4 pt-1">
-        <Button asChild className={actionButtonClass} size="sm">
-          {/* Plain anchor: internal navigation is a document load on this
-              prerendered site (no client router, no RSC payload fetches). */}
-          <a href={detailHref}>
-            View details <ArrowRight aria-hidden="true" />
-          </a>
-        </Button>
-        {showNavigation && hasCoordinates ? (
-          <>
-            <Button asChild className={actionButtonClass} size="sm" variant="outline">
-              <a
-                href={googleMapsDirectionsUrl({
-                  destination: {
-                    latitude: facility.latitude ?? 0,
-                    longitude: facility.longitude ?? 0,
-                  },
-                  travelmode: 'driving',
-                })}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                <Navigation aria-hidden="true" />
-                Navigate
-              </a>
-            </Button>
-            {facility.phone ? (
-              <Button asChild className={actionButtonClass} size="sm" variant="outline">
-                <a href={`tel:${facility.phone.replace(/\s+/g, '')}`}>
-                  <Phone aria-hidden="true" />
-                  Call
-                </a>
-              </Button>
+      <div className="flex items-start gap-3 p-4">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-need text-white">
+          <Pictogram className="size-9" sign={lead?.sign ?? 'hospital'} />
+        </span>
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          <h3 className="text-lg leading-snug">
+            <a className="underline-offset-4 hover:underline" href={detailHref}>
+              {facility.name}
+            </a>
+          </h3>
+          <p className="mt-1 flex flex-wrap gap-x-1.5 font-bold text-need-ink">
+            {lead ? (
+              <span>
+                <T {...lead.name} />
+              </span>
             ) : null}
-            {/* The rarer external hand-offs collapse into an overflow menu:
-                one tap for the emergency actions, two for the alternatives. */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  aria-label="More actions"
-                  className={actionButtonClass}
-                  size="sm"
-                  variant="ghost"
-                >
-                  <MoreHorizontal aria-hidden="true" />
-                  More
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem asChild>
-                  <a
-                    href={googleMapsDirectionsUrl({
-                      destination: {
-                        latitude: facility.latitude ?? 0,
-                        longitude: facility.longitude ?? 0,
-                      },
-                      travelmode: 'transit',
-                    })}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <TrainFront aria-hidden="true" />
-                    Commute
-                  </a>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <a href={SAKAY_APP_URL} rel="noopener noreferrer" target="_blank">
-                    <ExternalLink aria-hidden="true" />
-                    Plan on sakay.ph
-                  </a>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        ) : null}
+            {facility.ownership ? (
+              <span>
+                · <OwnershipLabel value={facility.ownership} />
+              </span>
+            ) : null}
+            {facility.bedCapacity ? (
+              <span>
+                · {facility.bedCapacity} <T en="beds" fil="kama" />
+              </span>
+            ) : null}
+          </p>
+          {distanceKm !== undefined ? (
+            <p className="mt-1 flex items-center gap-1.5 font-bold">
+              <Navigation aria-hidden="true" className="size-4 shrink-0" />
+              <span>
+                {formatDistance(distanceKm)} <T en="away" fil="ang layo" />
+              </span>
+            </p>
+          ) : null}
+          <p className="mt-1 text-muted-foreground">{place}</p>
+          {others.length > 0 ? (
+            <p className="mt-1 text-muted-foreground">
+              <T en="Also:" fil="Mayroon din:" />{' '}
+              {others.slice(0, 3).map((slug, index) => {
+                const other = careNeed(slug)
+                return other ? (
+                  <span key={slug}>
+                    {index > 0 ? ', ' : ''}
+                    <T {...other.name} />
+                  </span>
+                ) : null
+              })}
+              {others.length > 3 ? ` +${others.length - 3}` : ''}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <div className="mt-auto grid grid-cols-3 divide-x divide-border border-t border-border">
+        {phone ? (
+          <a className={`${actionClass} text-primary`} href={`tel:${phone.tel}`}>
+            <Phone aria-hidden="true" className="size-6" />
+            <span>
+              <T en="Call" fil="Tawagan" /> {forName}
+              {phone.local ? (
+                <span className="block text-sm font-normal text-muted-foreground">
+                  <T en="No area code listed" fil="Walang nakalistang area code" />
+                </span>
+              ) : null}
+            </span>
+          </a>
+        ) : (
+          <span className={`${actionClass} font-normal text-muted-foreground hover:bg-transparent`}>
+            {facility.phone && !/\dE\+/i.test(facility.phone) ? (
+              <span className="wrap-anywhere">{facility.phone}</span>
+            ) : (
+              <T en="No phone listed" fil="Walang numero" />
+            )}
+          </span>
+        )}
+        <a
+          className={`${actionClass} text-primary`}
+          href={directionsUrl(facility)}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          <MapPin aria-hidden="true" className="size-6" />
+          <span>
+            {hasLocation ? (
+              <T en="Directions" fil="Direksyon" />
+            ) : (
+              <T en="Find on map" fil="Hanapin sa mapa" />
+            )}{' '}
+            {forName}
+          </span>
+        </a>
+        <a className={`${actionClass} text-primary`} href={detailHref}>
+          <ChevronRight aria-hidden="true" className="size-6" />
+          <span>
+            <T en="Details" fil="Detalye" /> {forName}
+          </span>
+        </a>
       </div>
     </article>
   )

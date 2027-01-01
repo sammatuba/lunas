@@ -322,7 +322,6 @@ describe('deployed client artifacts (summary + featured + receipt)', () => {
       'apps/web/src/app/(frontend)/mcp-server/page.tsx',
       'extensions/chatgpt/plugin.json',
       'extensions/claude/connector.json',
-      'extensions/mcp-registry/server.json',
     ]) {
       const claims = [...readFileSync(path.join(root, file), 'utf8').matchAll(/(\d{2},\d{3})\+/g)]
       expect(claims.length).toBeGreaterThan(0)

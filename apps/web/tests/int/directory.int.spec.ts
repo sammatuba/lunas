@@ -33,7 +33,7 @@ describe('bounded directory', () => {
       expect((await directory(post({ action: 'search', ...args }))).status).toBe(400)
     }
     expect((await directory(post({ action: 'search', query: 'q'.repeat(5000) }))).status).toBe(413)
-    const limited = await directory(post({ action: 'options' }), {
+    const limited = await directory(post({ action: 'areas' }), {
       limit: async () => ({ success: false }),
     })
     expect(limited.status).toBe(429)

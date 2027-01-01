@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
     unoptimized: true,
   },
   reactStrictMode: true,
+  // app/global-not-found.tsx: a dead link still gets the header, both languages
+  // and the way to 911.
+  experimental: { globalNotFound: true },
   turbopack: {
     root: path.resolve(dirname, '../..'),
   },

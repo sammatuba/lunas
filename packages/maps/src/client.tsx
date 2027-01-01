@@ -5,6 +5,7 @@ import type {
   ExpressionSpecification,
   GeoJSONSource,
   LngLatBoundsLike,
+  MapOptions,
   MapSourceDataEvent,
 } from 'maplibre-gl'
 // MapLibre's stylesheet positions every DOM overlay (zoom controls, HTML
@@ -42,6 +43,8 @@ export interface FacilityMapProps {
   onSelectFacility?: (facilityId: string) => void
   /** Optional "you are here" marker, rendered distinctly and not selectable. */
   userLocation?: FacilityMapUserLocation | null
+  /** Short text under that marker, such as "You", in the visitor's language. */
+  userLocationLabel?: string
   /**
    * Cluster dense point sets (supercluster in the GeoJSON source): nationwide
    * coverage renders as a handful of count bubbles instead of thousands of
@@ -51,15 +54,15 @@ export interface FacilityMapProps {
    */
   cluster?: boolean
   /**
-   * Optional animated view control. Applied on load instead of the default
-   * nationwide bounds and on every change afterwards. Pass a memoized object:
-   * a new object identity triggers a new fly-to.
+   * Optional view control. The map opens there instead of on the default
+   * nationwide bounds, and flies there on every change afterwards. Pass a
+   * memoized object: a new object identity triggers a new fly-to.
    */
   focusCenter?: FacilityMapFocus | null
   /**
    * Optional geographic scope to frame (fit bounds), used for region-level
-   * zooms and shortlist overviews. Applied on load when focusCenter is
-   * absent, and on every identity change afterwards. A selection always
+   * zooms and shortlist overviews. The map opens on it when focusCenter is
+   * absent, and moves on every identity change afterwards. A selection always
    * outranks a scope: when focusCenter is set, later scope changes still
    * re-frame, but a stable selection is never yanked by a stable scope.
    */
@@ -106,21 +109,12 @@ const FLY_TO_DURATION_MS = 900
 const FIT_BOUNDS_DURATION_MS = 900
 const SCOPE_BOUNDS_PADDING = 48
 const SCOPE_BOUNDS_MAX_ZOOM = 13
-const PULSE_PERIOD_MS = 1800
 const STATUS_FADE_DELAY_MS = 1600
 const STATUS_FADE_MS = 400
-const HALO_MIN_RADIUS = 12
-const HALO_MAX_RADIUS = 28
-const HALO_MAX_OPACITY = 0.45
-const REDUCED_MOTION_HALO_RADIUS = 16
-const REDUCED_MOTION_HALO_OPACITY = 0.35
 const PHILIPPINES_BOUNDS: LngLatBoundsLike = [
   [116, 4],
   [127, 22],
 ]
-
-/** Filter matching no feature; parks emphasis layers until something is picked. */
-const NO_MATCH_FILTER: ExpressionSpecification = ['==', ['get', 'facilityId'], ['literal', null]]
 
 type UserLocationCollection = GeoJSON.FeatureCollection<GeoJSON.Point>
 
@@ -144,9 +138,13 @@ function prefersReducedMotion(): boolean {
   )
 }
 
+/** Without an id it matches nothing: a cluster has no id either, so null would match it. */
 function facilityMatches(facilityId: string | null | undefined): ExpressionSpecification {
-  return ['==', ['get', 'facilityId'], ['literal', facilityId ?? null]]
+  return ['==', ['get', 'facilityId'], ['literal', facilityId ?? false]]
 }
+
+/** Parks the emphasis layers until something is picked. */
+const NO_MATCH_FILTER = facilityMatches(null)
 
 /** Filter matching the individual (non-cluster) points of a clustered source. */
 const UNCLUSTERED_POINTS: ExpressionSpecification = ['!', ['has', 'point_count']]
@@ -199,10 +197,9 @@ function createClusterLabelElement(count: number): HTMLDivElement {
 }
 
 /**
- * Sync DOM count labels over the rendered cluster bubbles. The basemap style
- * carries no glyph fonts (symbol layers are stripped), so numbers come from
- * HTML markers rather than a text layer; rendered clusters are bounded by
- * the viewport, keeping the marker count small.
+ * Sync DOM count labels over the rendered cluster bubbles. A text layer would
+ * drop numbers that collide with a name; rendered clusters are bounded by the
+ * viewport, keeping the marker count small.
  */
 function syncClusterLabels(map: MapLibreMap, markers: Map<number, Marker>): void {
   const rendered = map.queryRenderedFeatures({ layers: [CLUSTERS_LAYER_ID] })
@@ -268,10 +265,10 @@ function userLocationCircleLayer(): CircleLayerSpecification {
     type: 'circle',
     source: USER_LOCATION_SOURCE_ID,
     paint: {
-      'circle-radius': 8,
+      'circle-radius': 9,
       'circle-color': cssVar('--maps-user-location', USER_LOCATION_COLOR),
       'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': 2.5,
+      'circle-stroke-width': 4,
     },
   }
 }
@@ -283,25 +280,28 @@ function userLocationRingLayer(): CircleLayerSpecification {
     type: 'circle',
     source: USER_LOCATION_SOURCE_ID,
     paint: {
-      'circle-radius': 18,
+      'circle-radius': 24,
       'circle-color': cssVar('--maps-user-location', USER_LOCATION_COLOR),
-      'circle-opacity': 0.18,
+      'circle-opacity': 0.25,
       'circle-stroke-width': 0,
     },
   }
 }
 
+/**
+ * A still ring around the selected point. A moving one would repaint the map
+ * without end, and MapLibre places every name again on each of those frames.
+ */
 function selectionHaloLayer(): CircleLayerSpecification {
-  const reduced = prefersReducedMotion()
   return {
     id: SELECTION_HALO_LAYER_ID,
     type: 'circle',
     source: FACILITIES_SOURCE_ID,
     filter: NO_MATCH_FILTER,
     paint: {
-      'circle-radius': reduced ? REDUCED_MOTION_HALO_RADIUS : HALO_MIN_RADIUS,
+      'circle-radius': 18,
       'circle-color': cssVar('--maps-selected', SELECTED_COLOR),
-      'circle-opacity': reduced ? REDUCED_MOTION_HALO_OPACITY : HALO_MAX_OPACITY,
+      'circle-opacity': 0.35,
       'circle-stroke-width': 0,
     },
   }
@@ -352,53 +352,34 @@ function boundsLiteral(bounds: FacilityMapBounds): LngLatBoundsLike {
   ]
 }
 
+const SCOPE_FIT = { padding: SCOPE_BOUNDS_PADDING, maxZoom: SCOPE_BOUNDS_MAX_ZOOM }
+
+const focusCamera = (focus: FacilityMapFocus) => ({
+  center: [focus.longitude, focus.latitude] as [number, number],
+  zoom: focus.zoom ?? DEFAULT_FOCUS_ZOOM,
+})
+
+/**
+ * Where the map opens. A map that starts on the whole world and then moves
+ * downloads the tiles of every zoom level on the way.
+ */
+function openingCamera(
+  focus: FacilityMapFocus | null | undefined,
+  bounds: FacilityMapBounds | null | undefined,
+): Partial<MapOptions> {
+  if (focus) return focusCamera(focus)
+  if (bounds) return { bounds: boundsLiteral(bounds), fitBoundsOptions: SCOPE_FIT }
+  return { bounds: PHILIPPINES_BOUNDS, fitBoundsOptions: { padding: 24 } }
+}
+
 function fitScope(map: MapLibreMap, bounds: FacilityMapBounds, animate: boolean): void {
   const duration = animate && !prefersReducedMotion() ? FIT_BOUNDS_DURATION_MS : 0
-  map.fitBounds(boundsLiteral(bounds), {
-    padding: SCOPE_BOUNDS_PADDING,
-    maxZoom: SCOPE_BOUNDS_MAX_ZOOM,
-    duration,
-    essential: true,
-  })
+  map.fitBounds(boundsLiteral(bounds), { ...SCOPE_FIT, duration, essential: true })
 }
 
-function flyToFocus(map: MapLibreMap, focus: FacilityMapFocus): void {
-  map.flyTo({
-    center: [focus.longitude, focus.latitude],
-    zoom: focus.zoom ?? DEFAULT_FOCUS_ZOOM,
-    duration: prefersReducedMotion() ? 0 : FLY_TO_DURATION_MS,
-    essential: true,
-  })
-}
-
-function startPulse(map: MapLibreMap, frameRef: { current: number | null }): void {
-  if (frameRef.current !== null) {
-    return
-  }
-  const tick = (now: number) => {
-    const phase = (now % PULSE_PERIOD_MS) / PULSE_PERIOD_MS
-    if (map.getLayer(SELECTION_HALO_LAYER_ID)) {
-      map.setPaintProperty(
-        SELECTION_HALO_LAYER_ID,
-        'circle-radius',
-        HALO_MIN_RADIUS + (HALO_MAX_RADIUS - HALO_MIN_RADIUS) * phase,
-      )
-      map.setPaintProperty(
-        SELECTION_HALO_LAYER_ID,
-        'circle-opacity',
-        HALO_MAX_OPACITY * (1 - phase),
-      )
-    }
-    frameRef.current = requestAnimationFrame(tick)
-  }
-  frameRef.current = requestAnimationFrame(tick)
-}
-
-function stopPulse(frameRef: { current: number | null }): void {
-  if (frameRef.current !== null) {
-    cancelAnimationFrame(frameRef.current)
-    frameRef.current = null
-  }
+function flyToFocus(map: MapLibreMap, focus: FacilityMapFocus, animate: boolean): void {
+  const duration = animate && !prefersReducedMotion() ? FLY_TO_DURATION_MS : 0
+  map.flyTo({ ...focusCamera(focus), duration, essential: true })
 }
 
 function createChipElement(name: string): HTMLDivElement {
@@ -424,8 +405,7 @@ function createChipElement(name: string): HTMLDivElement {
 
 /**
  * Labels the selected facility with a floating name chip anchored above the
- * point. The name comes from the source features themselves, so the map stays
- * self-sufficient (no glyph fonts in the local basemap style). The source may
+ * point. The name comes from the source features themselves. The source may
  * not be queryable yet right after a setData; in that case the chip is simply
  * skipped and re-applied by the next selection or data effect.
  */
@@ -464,12 +444,38 @@ function applySelectionMarker(
   markerRef.current = marker
 }
 
+/** Names the visitor's own dot, below it, clear of the chip above a facility. */
+function applyUserLocationLabel(
+  map: MapLibreMap,
+  location: FacilityMapUserLocation | null | undefined,
+  label: string | undefined,
+  markerRef: { current: Marker | null },
+): void {
+  markerRef.current?.remove()
+  markerRef.current = null
+  if (!location || !label) {
+    return
+  }
+  const element = createChipElement(label)
+  Object.assign(element.style, {
+    background: `var(--maps-user-location, ${USER_LOCATION_COLOR})`,
+    border: '2px solid #ffffff',
+    color: '#ffffff',
+    fontSize: '14px',
+    fontWeight: '700',
+  })
+  const marker = new Marker({ anchor: 'top', element, offset: [0, 14] })
+  marker.setLngLat([location.longitude, location.latitude]).addTo(map)
+  markerRef.current = marker
+}
+
 export function FacilityMap({
   basemapUrl,
   facilitiesUrl,
   selectedFacilityId,
   onSelectFacility,
   userLocation,
+  userLocationLabel,
   cluster = false,
   focusCenter,
   focusBounds,
@@ -480,10 +486,11 @@ export function FacilityMap({
   const selectedFacilityRef = useRef<string | null | undefined>(selectedFacilityId)
   const selectFacilityRef = useRef<FacilityMapProps['onSelectFacility']>(onSelectFacility)
   const userLocationRef = useRef<FacilityMapUserLocation | null | undefined>(userLocation)
+  const userLocationLabelRef = useRef<string | undefined>(userLocationLabel)
   const focusCenterRef = useRef<FacilityMapFocus | null | undefined>(focusCenter)
   const focusBoundsRef = useRef<FacilityMapBounds | null | undefined>(focusBounds)
   const selectionMarkerRef = useRef<Marker | null>(null)
-  const pulseFrameRef = useRef<number | null>(null)
+  const userLocationMarkerRef = useRef<Marker | null>(null)
   const [status, setStatus] = useState<MapStatus>({ state: 'loading', message: null })
   // The settled pill is dev-noise on a finished map: keep the text in the DOM
   // (screen readers already announced it; tests read it) but fade it out.
@@ -498,6 +505,7 @@ export function FacilityMap({
   selectedFacilityRef.current = selectedFacilityId
   selectFacilityRef.current = onSelectFacility
   userLocationRef.current = userLocation
+  userLocationLabelRef.current = userLocationLabel
   focusCenterRef.current = focusCenter
   focusBoundsRef.current = focusBounds
 
@@ -535,8 +543,13 @@ export function FacilityMap({
     const clusterMarkers = clusterMarkersRef.current
     const map = new MapLibreMap({
       container,
-      style: createLocalBasemapStyle(basemapUrl),
+      // Names on the map use the font of the page around it.
+      style: createLocalBasemapStyle(
+        basemapUrl,
+        window.getComputedStyle(container).fontFamily || undefined,
+      ),
       attributionControl: { compact: true },
+      ...openingCamera(focusCenterRef.current, focusBoundsRef.current),
     })
     mapRef.current = map
 
@@ -558,6 +571,12 @@ export function FacilityMap({
         data: pendingCollectionRef.current ?? EMPTY_COLLECTION,
         ...(cluster ? { cluster: true, clusterRadius: 45, clusterMaxZoom: 13 } : {}),
       })
+      map.addSource(USER_LOCATION_SOURCE_ID, {
+        type: 'geojson',
+        data: userLocationCollection(userLocationRef.current),
+      })
+      // The wide soft ring goes under the pins, the dot itself on top of them.
+      map.addLayer(userLocationRingLayer())
       if (cluster) {
         map.addLayer(clusterCircleLayer())
         // A new query can finish tiling after the camera has stopped. Read
@@ -610,17 +629,16 @@ export function FacilityMap({
       map.addLayer(hoverRingLayer())
       map.addLayer(facilitiesCircleLayer(selectedFacilityRef.current))
       if (cluster) {
-        map.setFilter(SELECTION_HALO_LAYER_ID, ['all', UNCLUSTERED_POINTS, NO_MATCH_FILTER])
-        map.setFilter(HOVER_RING_LAYER_ID, ['all', UNCLUSTERED_POINTS, NO_MATCH_FILTER])
         map.setFilter(FACILITIES_LAYER_ID, UNCLUSTERED_POINTS)
         syncClusterLabels(map, clusterMarkers)
       }
-      map.addSource(USER_LOCATION_SOURCE_ID, {
-        type: 'geojson',
-        data: userLocationCollection(userLocationRef.current),
-      })
-      map.addLayer(userLocationRingLayer())
       map.addLayer(userLocationCircleLayer())
+      applyUserLocationLabel(
+        map,
+        userLocationRef.current,
+        userLocationLabelRef.current,
+        userLocationMarkerRef,
+      )
       map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
       map.on('mousemove', FACILITIES_LAYER_ID, (event) => {
@@ -646,16 +664,16 @@ export function FacilityMap({
         map.getCanvas().style.cursor = ''
       })
 
-      // Initial camera: a selection flies to the facility, a scope frames its
-      // bounds, and the fallback frames the covered area.
+      // The map already opened on this view, unless the props changed or the
+      // container was resized while the style was loading.
       const focus = focusCenterRef.current
       const bounds = focusBoundsRef.current
       if (focus) {
-        flyToFocus(map, focus)
+        flyToFocus(map, focus, false)
       } else if (bounds) {
         fitScope(map, bounds, false)
       } else {
-        map.fitBounds(PHILIPPINES_BOUNDS, { padding: 24 })
+        map.fitBounds(PHILIPPINES_BOUNDS, { padding: 24, duration: 0 })
       }
       applySelectionMarker(
         map,
@@ -666,7 +684,7 @@ export function FacilityMap({
       if (selectedFacilityRef.current && selectionMarkerRef.current === null) {
         // A selection present at load (detail pages) queries the source before
         // the worker finishes tiling the GeoJSON; retry once the source is
-        // loaded. ('idle' cannot be used: the pulse loop keeps the map busy.)
+        // loaded.
         const onSourceData = (event: MapSourceDataEvent) => {
           if (event.sourceId !== FACILITIES_SOURCE_ID || !event.isSourceLoaded) {
             return
@@ -683,13 +701,10 @@ export function FacilityMap({
         }
         map.on('sourcedata', onSourceData)
       }
-      if (!prefersReducedMotion()) {
-        startPulse(map, pulseFrameRef)
-      }
 
       loadedRef.current = true
-      // 'load' covers the initial camera. The fit above can request another
-      // set of tiles. A pulsing pin keeps the map from ever going idle.
+      // 'load' covers the opening view. A camera change above can request
+      // another set of tiles.
       const firstView = () => {
         if (cancelled || map.isMoving() || !map.areTilesLoaded()) return
         map.off('render', firstView)
@@ -702,9 +717,9 @@ export function FacilityMap({
 
     return () => {
       cancelled = true
-      stopPulse(pulseFrameRef)
       resizeObserver.disconnect()
       selectionMarkerRef.current = null
+      userLocationMarkerRef.current = null
       clusterMarkers.clear()
       map.remove()
       mapRef.current = null
@@ -796,7 +811,8 @@ export function FacilityMap({
     void (map.getSource(USER_LOCATION_SOURCE_ID) as GeoJSONSource | undefined)?.setData(
       userLocationCollection(userLocation),
     )
-  }, [userLocation])
+    applyUserLocationLabel(map, userLocation, userLocationLabel, userLocationMarkerRef)
+  }, [userLocation, userLocationLabel])
 
   // View control: an animated fly-to per focusCenter change; null keeps the
   // current view. Before load, the load handler applies the ref instead.
@@ -805,7 +821,7 @@ export function FacilityMap({
     if (!map || !loadedRef.current || !focusCenter) {
       return
     }
-    flyToFocus(map, focusCenter)
+    flyToFocus(map, focusCenter, true)
   }, [focusCenter])
 
   // Scope control: an animated fitBounds per focusBounds change; null keeps

@@ -1,5 +1,7 @@
 import type { Metadata } from 'next/types'
 import { JsonLd } from '@/components/JsonLd'
+import { PageHead } from '@/components/PageHead'
+import { T } from '@/components/T'
 import { loadRegistryProvenance } from '@/utilities/facilityRegistry'
 import { buildDatasetJsonLd, siteUrl } from '@/utilities/facilitySeo'
 
@@ -41,25 +43,19 @@ export default async function AboutPage() {
       {/* Dataset markup (Amendment 5): the registry as a citable, provenance-
           backed dataset for Dataset Search and answer engines. */}
       <JsonLd data={buildDatasetJsonLd(provenance, siteUrl())} />
-      <section className="border-b border-border/60 bg-primary/5 dark:bg-primary/10">
-        <div className="container pb-8 pt-12">
-          <div className="max-w-3xl">
-            <h1 className="text-4xl font-semibold tracking-tight">Where our data comes from</h1>
-            <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
-              Lunas combines the Department of Health’s National Health Facility Registry (NHFR)
-              with PhilHealth’s lists of accredited facilities. You can check each source, capture
-              date, reuse note and file hash below.
-            </p>
-          </div>
-        </div>
-      </section>
+      <PageHead title={<T en="Where our data comes from" fil="Saan galing ang datos" />}>
+        <T
+          en="From two official lists: the health facility registry of the Department of Health, and PhilHealth’s list of accredited facilities. We copy them. We do not add guesses."
+          fil="Mula sa dalawang opisyal na listahan: ang registry ng Department of Health at ang listahan ng PhilHealth ng mga accredited na pagamutan. Kinokopya namin ang mga ito. Hindi kami nanghuhula."
+        />
+      </PageHead>
 
-      <div className="container pt-10">
+      <div className="container pt-10" lang="en">
         <section aria-labelledby="policy-heading" className="mb-12 max-w-3xl">
-          <h2 className="mb-3 text-xl font-semibold" id="policy-heading">
+          <h2 className="mb-3 text-2xl" id="policy-heading">
             How we check the records
           </h2>
-          <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground marker:text-primary">
+          <ul className="list-disc space-y-2 pl-5 leading-relaxed text-muted-foreground marker:text-primary">
             <li>
               We check file hashes against capture receipts and count rejected rows. A failed check
               or conflicting duplicate stops the build.
@@ -72,20 +68,28 @@ export default async function AboutPage() {
               We restore missing letters in names such as Parañaque. We never infer hours,
               affiliations or accessibility. We label our own descriptions separately.
             </li>
+            <li>
+              The{' '}
+              <a className="underline underline-offset-4" href="/benefits">
+                benefit guides
+              </a>{' '}
+              are ours. We wrote them from PhilHealth circulars and Philippine laws. Each guide
+              links to its sources and shows the day we last checked them.
+            </li>
           </ul>
         </section>
 
         <section aria-labelledby="counts-heading" className="mb-12">
-          <h2 className="mb-3 text-xl font-semibold" id="counts-heading">
+          <h2 className="mb-3 text-2xl" id="counts-heading">
             Current registry snapshot
           </h2>
           {provenance.builtAt ? (
-            <p className="mb-4 text-sm text-muted-foreground">
+            <p className="mb-4 text-muted-foreground">
               Directory built {formatDate(provenance.builtAt)} (UTC).
             </p>
           ) : null}
           {provenance.rowCounts ? (
-            <dl className="grid gap-x-6 gap-y-2 rounded-lg border border-border bg-card p-5 text-sm shadow-xs sm:grid-cols-2">
+            <dl className="grid gap-x-6 gap-y-2 rounded-xl border border-border bg-card p-5 sm:grid-cols-2">
               {ROW_COUNT_LABELS.map((entry) => {
                 const value =
                   entry.key in rowCounts
@@ -103,36 +107,27 @@ export default async function AboutPage() {
               })}
             </dl>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              Registry artifacts have not been built yet.
-            </p>
+            <p className="text-muted-foreground">Registry artifacts have not been built yet.</p>
           )}
         </section>
 
         <section aria-labelledby="sources-heading">
-          <h2 className="mb-3 text-xl font-semibold" id="sources-heading">
+          <h2 className="mb-3 text-2xl" id="sources-heading">
             Captured sources
           </h2>
           {provenance.sources.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No sources recorded in the manifest yet.
-            </p>
+            <p className="text-muted-foreground">No sources recorded in the manifest yet.</p>
           ) : (
             <ul className="flex flex-col gap-4">
               {provenance.sources.map((source) => (
-                <li
-                  className="rounded-lg border border-border bg-card p-5 shadow-xs"
-                  key={source.sourceId}
-                >
+                <li className="rounded-lg border border-border bg-card p-5" key={source.sourceId}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <h3 className="font-semibold">
-                      {SOURCE_LABELS[source.sourceId] ?? source.sourceId}
-                    </h3>
+                    <h3 className="text-lg">{SOURCE_LABELS[source.sourceId] ?? source.sourceId}</h3>
                     <span className="font-mono text-xs text-muted-foreground">
                       {source.sourceId}
                     </span>
                   </div>
-                  <dl className="mt-3 grid gap-x-4 gap-y-2 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
+                  <dl className="mt-3 grid gap-x-4 gap-y-2 [&_dd]:min-w-0 [&_dd]:break-words">
                     <div className="grid gap-1 sm:grid-cols-[10rem_1fr]">
                       <dt className="text-muted-foreground">Source</dt>
                       <dd>

@@ -6,14 +6,19 @@ export const dynamic = 'force-static'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Lunas — Philippine Health Facility Directory',
+    name: 'Lunas: find care in the Philippines',
     short_name: 'Lunas',
     description:
-      'Find hospitals and clinics in Philippine DOH and PhilHealth records. Search by facility name, type of care or location.',
+      'Find a hospital or clinic near you, see what PhilHealth pays, and call 911. English and Filipino.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#fafaf9',
+    background_color: '#f4f8f8',
     theme_color: '#0d6565',
+    // A long press on the icon opens these without passing the home page.
+    shortcuts: [
+      { name: 'Emergency 911', url: '/emergency' },
+      { name: 'Free help / Libreng tulong', url: '/benefits' },
+    ],
     icons: [
       {
         src: '/favicon.svg',

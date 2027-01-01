@@ -14,6 +14,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@lunas/care-guides": "workspace:*",
     "wrangler": "^4.160.1"
   },
   "devDependencies": {

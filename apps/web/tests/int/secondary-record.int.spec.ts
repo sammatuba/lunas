@@ -72,7 +72,7 @@ describe('PhilHealth notes beside DOH values', () => {
       )
     expect(city('CEBU CITY (Capital)', 'CEBU CITY')).toBeNull()
     expect(city('CITY OF SANTIAGO', 'SANTIAGO CITY')).toBeNull()
-    expect(city('CITY OF MANILA', 'ERMITA, MANILA')).toBe('PhilHealth lists ERMITA, MANILA')
+    expect(city('CITY OF MANILA', 'ERMITA, MANILA')?.en).toBe('PhilHealth lists ERMITA, MANILA')
   })
 
   it('shows a differing value, including against a recorded zero', () => {
@@ -80,14 +80,18 @@ describe('PhilHealth notes beside DOH values', () => {
       { bedCapacity: 0, phone: '8554-8400' },
       { bedCapacity: 45, phone: '8554-8400 / 8523-7123' },
     )
-    expect(philHealthNote(differs, 'bedCapacity')).toBe('PhilHealth lists 45')
-    expect(philHealthNote(differs, 'phone')).toBe('PhilHealth lists 8554-8400 / 8523-7123')
+    expect(philHealthNote(differs, 'bedCapacity')).toMatchObject({ en: 'PhilHealth lists 45' })
+    expect(philHealthNote(differs, 'phone')).toMatchObject({
+      en: 'PhilHealth lists 8554-8400 / 8523-7123',
+    })
   })
 
   it('attributes a filled value and says nothing for single-source records', () => {
     const filled = facility({ phone: '123-4567' }, { phone: '123-4567', filledFields: ['phone'] })
-    expect(philHealthNote(filled, 'phone')).toBe('From PhilHealth; DOH records none.')
-    expect(philHealthFilledLabels(filled)).toEqual(['phone'])
+    expect(philHealthNote(filled, 'phone')).toMatchObject({
+      en: 'From PhilHealth; DOH records none.',
+    })
+    expect(philHealthFilledLabels(filled)).toEqual([{ en: 'phone', fil: 'telepono' }])
     expect(philHealthNote({ ...filled, secondaryRecord: null }, 'phone')).toBeNull()
   })
 })

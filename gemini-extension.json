@@ -1,12 +1,12 @@
 {
   "name": "lunas",
   "version": "1.0.0",
-  "description": "Lunas — verified Philippine health facility directory (DOH NHFR hospitals, animal bite centers, and 26 PhilHealth care categories).",
+  "description": "Lunas — Philippine health facility directory from official DOH NHFR and PhilHealth records in 26 care categories, with plain-language benefit and emergency guides.",
   "contextFileName": "extensions/gemini/GEMINI.md",
   "mcpServers": {
     "lunas": {
       "httpUrl": "https://lunas.sammatuba.com/mcp",
-      "description": "Read-only remote MCP server for official Philippine DOH NHFR and PhilHealth health facility records."
+      "description": "Read-only remote MCP server for official Philippine DOH NHFR and PhilHealth facility records and sourced benefit guides."
     }
   }
 }

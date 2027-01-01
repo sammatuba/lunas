@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CARE_GUIDES, EMERGENCY_NUMBER } from '@lunas/care-guides'
 import { expect, test } from '@playwright/test'
 
 /**
@@ -57,7 +58,7 @@ const listedFacility =
 test.describe('home page', () => {
   test('carries a canonical URL and WebSite JSON-LD', async ({ page }) => {
     await page.goto(`${BASE_URL}/`)
-    await expect(page).toHaveTitle('Lunas')
+    await expect(page).toHaveTitle('Lunas: find a hospital or clinic in the Philippines')
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${BASE_URL}`)
     const jsonLd = parseJsonLd(
       await page
@@ -69,13 +70,14 @@ test.describe('home page', () => {
     expect(jsonLd.url).toBe(`${BASE_URL}/`)
     const publisher = jsonLd.publisher as Record<string, unknown>
     expect(publisher['@type']).toBe('Organization')
+    expect(JSON.stringify(jsonLd.potentialAction)).toContain('{search_term_string}')
   })
 })
 
 test.describe('about page', () => {
   test('carries a canonical URL and Dataset JSON-LD with provenance facts', async ({ page }) => {
     await page.goto(`${BASE_URL}/about`)
-    await expect(page).toHaveTitle('Data provenance — Lunas')
+    await expect(page).toHaveTitle(/— Lunas$/)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${BASE_URL}/about`)
     const jsonLd = parseJsonLd(
       await page
@@ -175,6 +177,44 @@ test.describe('machine-readable surfaces', () => {
     expect(body).not.toMatch(/parquet|facilities-index|featured\.json/i)
     expect(body).toContain(`${BASE_URL}/terms`)
     expect(body).toContain(`${BASE_URL}/about`)
+    expect(body).toContain(EMERGENCY_NUMBER)
+    // An assistant can hand a visitor a link that opens the right list.
+    expect(body).toContain('category=')
+    expect(body).toContain('place=')
+    expect(body).toContain('get_care_guide')
+  })
+
+  test('each guide has a Markdown copy with the same facts in both languages', async ({
+    request,
+  }) => {
+    const index = await (await request.get(`${BASE_URL}/llms.txt`)).text()
+    const sitemap = await (await request.get(`${BASE_URL}/sitemap.xml`)).text()
+    for (const guide of CARE_GUIDES) {
+      const response = await request.get(`${BASE_URL}/benefits/${guide.slug}.md`)
+      expect(response.status()).toBe(200)
+      const body = await response.text()
+      for (const text of [guide.title.en, guide.title.fil, guide.cost.en, guide.cost.fil]) {
+        expect(body).toContain(text)
+      }
+      for (const source of guide.sources) expect(body).toContain(source.url)
+      expect(index).toContain(`/benefits/${guide.slug}`)
+      expect(sitemap).toContain(`${BASE_URL}/benefits/${guide.slug}<`)
+    }
+    const emergency = await request.get(`${BASE_URL}/emergency.md`)
+    expect(await emergency.text()).toContain(EMERGENCY_NUMBER)
+    expect(sitemap).toContain(`${BASE_URL}/emergency<`)
+  })
+
+  test('guides answer the common questions in structured data', async ({ page }) => {
+    for (const route of ['/emergency', `/benefits/${CARE_GUIDES[0]!.slug}`]) {
+      await page.goto(`${BASE_URL}${route}`)
+      const scripts = await page.locator('script[type="application/ld+json"]').allTextContents()
+      expect(scripts.some((raw) => raw.includes('"FAQPage"'))).toBe(true)
+      await expect(page.locator('link[rel="alternate"][type="text/markdown"]')).toHaveAttribute(
+        'href',
+        `${BASE_URL}${route}.md`,
+      )
+    }
   })
 
   test('llms-full.txt and .well-known/mcp/server-card.json are served', async ({ request }) => {
@@ -198,7 +238,7 @@ test.describe('machine-readable surfaces', () => {
     page,
   }) => {
     await page.goto(`${BASE_URL}/categories/animal-bite`)
-    await expect(page).toHaveTitle(/Animal bite facilities in the Philippines — Lunas/)
+    await expect(page).toHaveTitle(/^Animal bite centers in the Philippines — Lunas$/)
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
       `${BASE_URL}/categories/animal-bite`,
@@ -207,16 +247,18 @@ test.describe('machine-readable surfaces', () => {
     expect(scripts.some((raw) => raw.includes('"CollectionPage"'))).toBe(true)
 
     await page.goto(`${BASE_URL}/regions/ncr`)
-    await expect(page).toHaveTitle(/National Capital Region \(NCR\) — Lunas/)
+    await expect(page).toHaveTitle(
+      /^Hospitals and clinics in National Capital Region \(NCR\) — Lunas$/,
+    )
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
       'href',
       `${BASE_URL}/regions/ncr`,
     )
 
     for (const [route, heading] of [
-      ['/mcp-server', 'Lunas Remote MCP Server'],
-      ['/privacy', 'Privacy Policy'],
-      ['/terms', 'Terms of Service'],
+      ['/mcp-server', 'Lunas for AI apps'],
+      ['/privacy', 'Privacy'],
+      ['/terms', 'Terms'],
     ] as const) {
       await page.goto(`${BASE_URL}${route}`)
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible()

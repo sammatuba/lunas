@@ -27,13 +27,13 @@
   h2,
   h3,
   h4 {
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-weight: 700;
+    line-height: 1.2;
     text-wrap: balance;
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 3px solid var(--ring);
     outline-offset: 2px;
   }
 
@@ -74,8 +74,9 @@
   --breakpoint-lg: 64rem;
   --breakpoint-xl: 80rem;
   --breakpoint-2xl: 86rem;
-  --font-mono: var(--font-geist-mono);
-  --font-sans: var(--font-geist-sans);
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* The peso sign is not in the font file; the system font supplies it. */
+  --font-sans: var(--font-atkinson), system-ui, sans-serif;
 }
 
 /* @utility overrides Tailwind v4's core .container (which emits after a
@@ -117,38 +118,38 @@
   --maps-cluster-large: #073e3e;
   --maps-marker: #0d6565;
   --maps-selected: #a34d00;
-  --maps-user-location: #15803d;
+  --maps-user-location: #1d4ed8;
   --maps-overlay-background: #ffffff;
   --maps-overlay-foreground: #172525;
   --maps-overlay-border: #d7e2e0;
   --maps-status-error: #b91c1c;
   --maps-chip-background: #0d6565;
   --maps-chip-foreground: #ffffff;
-  --background: oklch(100% 0 0deg);
-  --foreground: oklch(14.5% 0 0deg);
-  --card: oklch(98.8% 0.003 195deg);
-  --card-foreground: oklch(14.5% 0 0deg);
+  --background: oklch(97.6% 0.006 200deg);
+  --foreground: oklch(22% 0.03 220deg);
+  --card: oklch(100% 0 0deg);
+  --card-foreground: oklch(22% 0.03 220deg);
   --popover: oklch(100% 0 0deg);
-  --popover-foreground: oklch(14.5% 0 0deg);
-  --primary: oklch(46% 0.075 195deg);
+  --popover-foreground: oklch(22% 0.03 220deg);
+  --primary: oklch(43% 0.075 200deg);
   --primary-foreground: oklch(98.5% 0 0deg);
   --secondary: oklch(96% 0.008 195deg);
   --secondary-foreground: oklch(28% 0.04 195deg);
   --muted: oklch(96.5% 0.004 195deg);
-  --muted-foreground: oklch(44.5% 0 0deg);
+  --muted-foreground: oklch(42% 0.02 220deg);
   --accent: oklch(95% 0.025 195deg);
   --accent-foreground: oklch(30% 0.06 195deg);
   --destructive: oklch(50% 0.2 27deg);
   --destructive-foreground: oklch(98.5% 0 0deg);
-  --border: oklch(91% 0.008 195deg);
-  --input: oklch(60% 0.008 195deg);
+  --border: oklch(88% 0.012 210deg);
+  --input: oklch(58% 0.015 210deg);
   --ring: var(--primary);
   --chart-1: oklch(64.6% 0.222 41.116deg);
   --chart-2: oklch(60% 0.118 184.704deg);
   --chart-3: oklch(39.8% 0.07 227.392deg);
   --chart-4: oklch(82.8% 0.189 84.429deg);
   --chart-5: oklch(76.9% 0.188 70.08deg);
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --sidebar: oklch(98.5% 0 0deg);
   --sidebar-foreground: oklch(14.5% 0 0deg);
   --sidebar-primary: oklch(20.5% 0 0deg);
@@ -162,6 +163,7 @@
   --error: oklch(50% 0.19 27deg);
 }
 
+@media screen {
 [data-theme='dark'] {
   color-scheme: dark;
   --maps-overlay-background: #1c2b2a;
@@ -170,9 +172,9 @@
   --maps-status-error: #f87171;
   --maps-chip-background: #134e4a;
   --maps-chip-foreground: #ecfdf5;
-  --background: oklch(14.5% 0 0deg);
-  --foreground: oklch(98.5% 0 0deg);
-  --card: oklch(20.5% 0.02 195deg);
+  --background: oklch(17% 0.015 220deg);
+  --foreground: oklch(96.5% 0.005 200deg);
+  --card: oklch(22.5% 0.02 215deg);
   --card-foreground: oklch(98.5% 0 0deg);
   --popover: oklch(16% 0.01 195deg);
   --popover-foreground: oklch(98.5% 0 0deg);
@@ -205,6 +207,7 @@
   --success: oklch(75% 0.12 155deg);
   --warning: oklch(78% 0.13 80deg);
   --error: oklch(70% 0.17 25deg);
+}
 }
 
 @theme inline {
@@ -247,6 +250,76 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-error: var(--error);
+  --color-need: var(--need);
+  --color-need-ink: var(--need-ink);
+  --color-need-soft: var(--need-soft);
+}
+
+/* One colour per kind of care, the way hospitals colour their signs. The same
+   pair of pictogram and colour follows a need from the home page to the
+   results, the facility and the guide. --need carries white text and icons;
+   --need-ink is the same hue as text on the page; --need-soft is its tint.
+   Red is only for emergencies. Contrast is pinned in tests/int/design.int.spec.ts. */
+[data-hue] {
+  --need-l: 46%;
+  --need-c: 0.12;
+  --need-h: 200;
+  --need: oklch(var(--need-l) var(--need-c) var(--need-h));
+  --need-ink: var(--need);
+  --need-soft: color-mix(in oklab, var(--need) 9%, var(--card));
+}
+@media screen {
+[data-theme='dark'] [data-hue] {
+  --need-ink: oklch(82% calc(var(--need-c) * 0.65) var(--need-h));
+  --need-soft: color-mix(in oklab, var(--need) 28%, var(--card));
+}
+}
+[data-hue='blue'] {
+  --need-c: 0.14;
+  --need-h: 255;
+}
+[data-hue='orange'] {
+  --need-l: 50%;
+  --need-c: 0.13;
+  --need-h: 45;
+}
+[data-hue='green'] {
+  --need-l: 45%;
+  --need-c: 0.11;
+  --need-h: 148;
+}
+[data-hue='teal'] {
+  --need-l: 45%;
+  --need-c: 0.08;
+  --need-h: 200;
+}
+[data-hue='pink'] {
+  --need-l: 48%;
+  --need-c: 0.17;
+  --need-h: 358;
+}
+[data-hue='violet'] {
+  --need-c: 0.16;
+  --need-h: 295;
+}
+[data-hue='brown'] {
+  --need-l: 43%;
+  --need-c: 0.07;
+  --need-h: 65;
+}
+[data-hue='sky'] {
+  --need-c: 0.1;
+  --need-h: 235;
+}
+[data-hue='slate'] {
+  --need-l: 40%;
+  --need-c: 0.03;
+  --need-h: 250;
+}
+[data-hue='red'] {
+  --need-l: 49%;
+  --need-c: 0.19;
+  --need-h: 27;
 }
 
 @layer base {
@@ -255,6 +328,80 @@
   }
   body {
     @apply bg-background text-foreground min-h-[100vh] flex flex-col;
+    font-size: 1.0625rem;
+  }
+  /* The header and the bar at the bottom must not cover what gets the focus. */
+  html {
+    scroll-padding-block: 5rem;
+  }
+}
+
+/* Both languages are in every page. The html element picks the one to show, so
+   the switch works at once, offline and without a second copy of 15,000 pages. */
+html:not([data-lang='fil']) [data-l='fil'],
+html[data-lang='fil'] [data-l='en'] {
+  display: none;
+}
+
+/* A search replaces the home page's sections. An inline script sets data-view
+   before the first paint, so a shared search link never flashes the home page. */
+html[data-view='results'] [data-home],
+html:not([data-view='results']) [data-results] {
+  display: none;
+}
+
+/* Phones keep the three main places in a bar at the bottom, under the thumb. */
+@media (width < 48rem) {
+  body > footer {
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom));
+  }
+  /* While someone types, the suggestions need the room. */
+  html:has([role='combobox']:focus) [data-tab-bar] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  header,
+  footer,
+  nav,
+  [data-no-print] {
+    display: none !important;
+  }
+  /* Printers leave out background colours, and pale text with them. */
+  .bg-need {
+    background: none;
+    color: black;
+  }
+  h2,
+  li {
+    break-inside: avoid;
+  }
+}
+
+/* High-contrast modes drop backgrounds, so show buttons and choices by outline
+   and system colour. */
+@media (forced-colors: active) {
+  .bg-need,
+  .bg-primary {
+    border: 1px solid;
+  }
+  [aria-pressed='true'],
+  [aria-selected='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }
 
@@ -262,5 +409,18 @@
 @media (scripting: none) {
   [data-requires-js] {
     display: none;
+  }
+}
+
+/* Help for a slow start. It would only flash by when the page starts fast. */
+.show-late {
+  animation: show-late 0s 4s both;
+}
+@keyframes show-late {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
   }
 }

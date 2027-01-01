@@ -1,16 +1,43 @@
+import type { LayerSpecification, SymbolLayerSpecification } from 'maplibre-gl'
 import { describe, expect, it } from 'vitest'
 import { createLocalBasemapStyle, registerPMTilesProtocol } from './index'
 
 describe('createLocalBasemapStyle', () => {
   const style = createLocalBasemapStyle('.local/artifacts/basemap.pmtiles')
 
-  it('filters out every symbol layer so no glyphs are ever requested', () => {
-    expect(style.layers.length).toBeGreaterThan(0)
-    expect(style.layers.filter((layer) => layer.type === 'symbol')).toHaveLength(0)
+  const names = (style.layers as LayerSpecification[]).filter((layer) => layer.type === 'symbol')
+
+  it('gives towns the most room, then main roads, neighbourhoods and streets', () => {
+    // MapLibre places the last layer first; the others keep clear of its names.
+    expect(names.map((layer) => layer.id)).toEqual([
+      'street-names',
+      'neighbourhood-names',
+      'main-road-names',
+      'town-names',
+    ])
+    expect(style.layers.at(-1)?.id).toBe('town-names')
   })
 
-  it('omits the glyphs key entirely', () => {
+  it('needs no font files and no icon sheet for its names', () => {
+    // Without a glyphs URL, MapLibre draws the letters with a font of the page.
     expect(Object.hasOwn(style, 'glyphs')).toBe(false)
+    expect(Object.hasOwn(style, 'sprite')).toBe(false)
+    for (const layer of names) expect(layer.layout).not.toHaveProperty('icon-image')
+  })
+
+  it('draws names with the given font, in bold for places', () => {
+    const styled = createLocalBasemapStyle('/a.pmtiles', '"Site Font", system-ui, sans-serif')
+    const fontOf = (id: string) => {
+      const layer = styled.layers.find((entry) => entry.id === id) as SymbolLayerSpecification
+      return layer.layout?.['text-font']
+    }
+    expect(fontOf('street-names')).toEqual(['"Site Font"', 'system-ui', 'sans-serif'])
+    expect(fontOf('town-names')).toEqual([
+      'map-names-bold',
+      '"Site Font"',
+      'system-ui',
+      'sans-serif',
+    ])
   })
 
   it('points the basemap vector source at the pmtiles protocol url', () => {
