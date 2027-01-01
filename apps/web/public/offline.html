@@ -3,62 +3,75 @@
   <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1" name="viewport" />
-    <title>Offline — Lunas</title>
+    <title>No connection — Lunas</title>
     <style>
       :root {
         color-scheme: light dark;
+        --back: #f3f8f9;
+        --ink: #0d1c22;
+        --card: #fff;
+        --line: #cbd7da;
+        --link: #005c63;
+        --red: #b4141a;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --back: #071013;
+          --ink: #f2f6f6;
+          --card: #101d20;
+          --line: #2c3b3d;
+          --link: #6fcfce;
+        }
       }
       body {
         margin: 0;
-        min-height: 100dvh;
-        display: grid;
-        place-items: center;
-        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-        background: #fafaf9;
-        color: #1c1917;
+        padding: 1.25rem 1rem;
+        font: 1.125rem/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: var(--back);
+        color: var(--ink);
       }
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #0c0a09;
-          color: #fafaf9;
-        }
-      }
-      .card {
-        max-width: 26rem;
-        padding: 2rem;
-        text-align: center;
-      }
-      .dot {
-        width: 0.75rem;
-        height: 0.75rem;
-        border-radius: 9999px;
-        background: #0d6565;
-        margin: 0 auto 1.25rem;
+      main {
+        max-width: 34rem;
+        margin: 0 auto;
       }
       h1 {
-        font-size: 1.25rem;
-        margin: 0 0 0.5rem;
+        font-size: 1.75rem;
+        line-height: 1.2;
+        margin: 0 0 0.25rem;
       }
       p {
-        margin: 0;
-        line-height: 1.6;
-        opacity: 0.75;
-        font-size: 0.925rem;
+        margin: 0 0 1rem;
       }
       a {
-        color: #128f8f;
+        display: block;
+        margin-top: 0.75rem;
+        padding: 1rem;
+        border: 2px solid var(--link);
+        border-radius: 0.75rem;
+        background: var(--card);
+        color: var(--link);
+        font-weight: 700;
+        text-decoration: none;
+      }
+      a.call {
+        border-color: var(--red);
+        background: var(--red);
+        color: #fff;
+        font-size: 1.5rem;
+        text-align: center;
       }
     </style>
   </head>
   <body>
-    <main class="card">
-      <div aria-hidden="true" class="dot"></div>
-      <h1>You&rsquo;re offline</h1>
-      <p>
-        This page isn&rsquo;t cached yet. You can revisit saved pages offline.
-        Reconnect to search or load a new facility.
-      </p>
-      <p style="margin-top: 1rem"><a href="/">Go to the home page</a></p>
+    <main>
+      <h1>No connection</h1>
+      <p lang="fil">Walang koneksyon. Tingnan ang signal o load, tapos subukan ulit.</p>
+      <p>Check your signal or load, then try again.</p>
+      <a class="call" href="tel:911">Call 911 · Tumawag sa 911</a>
+      <a href="">Try again · Subukan ulit</a>
+      <a href="/emergency">Danger signs and hotlines · Senyales ng panganib at mga hotline</a>
+      <a href="/benefits">Free help · Libreng tulong</a>
+      <a href="/">Find care · Magpagamot</a>
     </main>
   </body>
 </html>

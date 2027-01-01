@@ -2,18 +2,16 @@
 // No file URL, client import, or API action exposes the private columns.
 import { z } from 'zod'
 import index from '../deployed-artifacts/facilities-index.json'
-import featured from '../deployed-artifacts/featured.json'
-import { dailyFeatured } from '../src/utilities/discoveryData'
 import {
   type Area,
   decodeIndex,
   distanceKm,
-  distinctValues,
   type FacilityIndexFile,
   type FacilityRow,
   filterFacilities,
   type IndexedFacility,
   MAX_RESULTS,
+  namesFirst,
   PAGE_SIZE,
   sortFacilities,
 } from '../src/utilities/facilitiesQuery'
@@ -23,14 +21,13 @@ const filters = {
   query: text,
   category: text,
   categoryAny: z.array(z.string().max(80)).max(26).nullish(),
+  place: text,
   region: text,
   province: text,
   ownership: text,
   serviceCapability: text,
 }
 const input = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('featured') }),
-  z.strictObject({ action: z.literal('options'), region: text }),
   z.strictObject({
     action: z.literal('search'),
     ...filters,
@@ -61,9 +58,11 @@ function card(row: IndexedFacility): FacilityRow {
     region,
     province,
     cityMunicipality,
+    address,
     latitude,
     longitude,
     phone,
+    altPhone,
     serviceCapability,
     bedCapacity,
     categoriesResolved,
@@ -76,9 +75,11 @@ function card(row: IndexedFacility): FacilityRow {
     region,
     province,
     cityMunicipality,
+    address,
     latitude,
     longitude,
     phone,
+    altPhone,
     serviceCapability,
     bedCapacity,
     categoriesResolved,
@@ -125,40 +126,8 @@ partition(mapped, areas)
 // Group lookups supply only geometry. A separate page budget covers the
 // named cards, regardless of how many areas the browser needed to rank them.
 const slots = new Map<IndexedFacility, number>(mapped.map((point, slot) => [point, slot]))
-const capabilities = distinctValues(facilities, 'serviceCapability')
-const ownerships = distinctValues(facilities, 'ownership')
 
 function run(request: z.infer<typeof input>): unknown {
-  if (request.action === 'featured') {
-    return {
-      builtAt: featured.builtAt,
-      facilities: dailyFeatured(featured.facilities).map((item) => ({
-        facilityId: item.facilityId,
-        name: item.name,
-        facilityType: item.facilityType,
-        categories: item.categories,
-        cityMunicipality: item.cityMunicipality,
-        province: item.province,
-        region: item.region,
-        ownership: item.ownership,
-        serviceCapability: item.serviceCapability,
-        bedCapacity: item.bedCapacity,
-        phone: item.phone,
-        latitude: item.latitude,
-        longitude: item.longitude,
-      })),
-    }
-  }
-  if (request.action === 'options') {
-    return {
-      capabilities,
-      ownerships,
-      provinces: distinctValues(
-        filterFacilities(facilities, { region: request.region }),
-        'province',
-      ),
-    }
-  }
   if (request.action === 'area') {
     return filterFacilities(areas[request.id]?.points ?? [], request).map((point) => ({
       slot: slots.get(point),
@@ -177,7 +146,11 @@ function run(request: z.infer<typeof input>): unknown {
     })
   }
   const matches = filterFacilities(facilities, request)
-  const sorted = sortFacilities(matches, request.sort)
+  const byName = (request.sort ?? 'name-asc') === 'name-asc'
+  const sorted =
+    byName && request.query
+      ? namesFirst(matches, request.query)
+      : sortFacilities(matches, request.sort)
   return {
     total: matches.length,
     mappedTotal: matches.filter((row) => row.latitude !== null && row.longitude !== null).length,

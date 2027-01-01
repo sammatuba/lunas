@@ -83,6 +83,7 @@ INDEX_COLUMNS = {
     "secondaryCityMunicipality": "secondaryRecord.cityMunicipality",
     "secondaryProvince": "secondaryRecord.province",
     "secondaryAddress": "secondaryRecord.address",
+    "secondaryPhone": "secondaryRecord.phone",
 }
 # Few distinct values: stored once each, with one position per row (-1 = none).
 INDEX_DICTIONARY_COLUMNS = {
@@ -148,7 +149,7 @@ REGISTRY_JSON_COLUMNS = {
     "sourceUpdatedAt": "VARCHAR",
     "secondaryRecord": (
         "STRUCT(facilityId VARCHAR, cityMunicipality VARCHAR, "
-        "province VARCHAR, address VARCHAR)"
+        "province VARCHAR, address VARCHAR, phone VARCHAR)"
     ),
 }
 

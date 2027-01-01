@@ -1,87 +1,50 @@
-import { ArrowRight, MapPin } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import type { Metadata } from 'next/types'
-import { DirectorySearchLink } from '@/components/DirectorySearchLink'
 import { JsonLd } from '@/components/JsonLd'
-import { Button } from '@/components/ui/button'
+import { PageHead } from '@/components/PageHead'
+import { T } from '@/components/T'
 import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
 import { buildBreadcrumbJsonLd, siteUrl } from '@/utilities/facilitySeo'
-import { CANONICAL_REGIONS, facilitiesInRegion } from '@/utilities/regions'
+import { canonicalRegionCounts } from '@/utilities/regions'
 
 export default async function RegionsIndexPage() {
-  const registry = await loadFacilityRegistry()
-  const base = siteUrl()
-
-  const summaries = CANONICAL_REGIONS.map((region) => {
-    const rows = facilitiesInRegion(registry.facilities, region)
-    const withCoordinates = rows.filter((f) => f.latitude !== null && f.longitude !== null).length
-    return {
-      region,
-      total: rows.length,
-      withCoordinates,
-    }
-  }).filter((entry) => entry.total > 0)
-
+  const { facilities } = await loadFacilityRegistry()
   return (
-    <main className="pb-24">
+    <main className="pb-16">
       <JsonLd
         data={buildBreadcrumbJsonLd(
           [
             { name: 'Lunas', path: '/' },
             { name: 'Regions', path: '/regions' },
           ],
-          base,
+          siteUrl(),
         )}
       />
-
-      <section className="border-b border-border/60 bg-primary/5 dark:bg-primary/10">
-        <div className="container pb-10 pt-12">
-          <div className="max-w-3xl">
-            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
-              <MapPin aria-hidden="true" className="size-3.5" />
-              Nationwide coverage ({summaries.length} regions)
-            </p>
-            <h1 className="text-4xl font-semibold tracking-tight">
-              Philippine health facilities by region
-            </h1>
-            <p className="mt-4 max-w-prose text-lg leading-relaxed text-muted-foreground">
-              Explore hospitals, animal bite treatment centers, dialysis units, maternity clinics,
-              and primary care facilities grouped by canonical Philippine region from official DOH
-              NHFR and PhilHealth records.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <DirectorySearchLink />
-              <Button asChild className="min-h-11" size="sm" variant="outline">
-                <a href="/categories">Browse by care category</a>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="container pt-10">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {summaries.map(({ region, total, withCoordinates }) => (
-            <a
-              className="group flex flex-col justify-between gap-3 rounded-lg border border-border bg-card p-5 shadow-xs transition-colors hover:border-primary/40 hover:bg-accent/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-              href={`/regions/${encodeURIComponent(region.slug)}`}
-              key={region.slug}
-            >
-              <div>
-                <h2 className="font-semibold group-hover:text-primary">{region.label}</h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {withCoordinates.toLocaleString('en-PH')} with map coordinates
-                </p>
-              </div>
-              <div className="flex items-center justify-between text-sm font-semibold tabular-nums text-muted-foreground">
-                <span>{total.toLocaleString('en-PH')} facilities</span>
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-4 transition-transform group-hover:translate-x-0.5"
-                />
-              </div>
-            </a>
-          ))}
-        </div>
+      <PageHead sign="hospital" title={<T en="Choose your region" fil="Piliin ang rehiyon mo" />} />
+      <div className="container pt-6">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {canonicalRegionCounts(facilities.map((row) => ({ region: row.region, count: 1 }))).map(
+            ({ region, count }) => (
+              <li key={region.slug}>
+                <a
+                  className="flex h-full min-h-20 items-center gap-3 rounded-xl border border-border bg-card p-4 hover:border-primary"
+                  href={`/regions/${encodeURIComponent(region.slug)}`}
+                >
+                  <span className="flex-1">
+                    <span className="block text-xl font-bold">{region.label}</span>
+                    <span className="text-muted-foreground">
+                      <T
+                        en={`${count.toLocaleString('en-PH')} hospitals and clinics`}
+                        fil={`${count.toLocaleString('en-PH')} ospital at clinic`}
+                      />
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden="true" className="size-6 shrink-0 text-primary" />
+                </a>
+              </li>
+            ),
+          )}
+        </ul>
       </div>
     </main>
   )
@@ -89,9 +52,9 @@ export default async function RegionsIndexPage() {
 
 export function generateMetadata(): Metadata {
   return {
-    title: 'Philippine regions',
+    title: 'Hospitals and clinics by region',
     description:
-      'Browse official DOH NHFR hospitals, animal bite centers, and PhilHealth-listed facilities across all 17 Philippine regions on Lunas.',
+      'Find hospitals, animal bite centers, birthing homes, dialysis and free check-up clinics in each of the 17 regions of the Philippines, from DOH and PhilHealth records.',
     alternates: {
       canonical: '/regions',
     },

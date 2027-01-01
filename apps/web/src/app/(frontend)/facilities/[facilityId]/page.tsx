@@ -1,23 +1,36 @@
-import { googleMapsDirectionsUrl, SAKAY_APP_URL } from '@lunas/maps/navigation'
 import {
-  ArrowLeft,
+  type Bilingual,
+  careGuide,
+  careNeed,
+  facilityPhones,
+  type Language,
+} from '@lunas/care-guides'
+import type { HospitalFacility } from '@lunas/contracts'
+import { SAKAY_APP_URL } from '@lunas/maps/navigation'
+import {
+  Bus,
   ChevronDown,
+  ChevronRight,
+  Clock,
   Globe,
+  IdCard,
   Mail,
   MapPin,
-  Navigation,
   Phone,
   ShieldCheck,
-  Syringe,
-  TrainFront,
 } from 'lucide-react'
 import { notFound } from 'next/navigation'
 import type { Metadata } from 'next/types'
-import React from 'react'
+import type { ReactNode } from 'react'
+import { OwnershipLabel } from '@/components/FacilityCard'
 import { FacilityLocationMap } from '@/components/FacilityLocationMap'
 import { JsonLd } from '@/components/JsonLd'
-import { Button } from '@/components/ui/button'
+import { PageHead } from '@/components/PageHead'
+import { Pictogram } from '@/components/Pictogram'
+import { ShareButton } from '@/components/ShareButton'
+import { T } from '@/components/T'
 import { categoryLabel, categorySlugsOf } from '@/utilities/categories'
+import { directionsUrl } from '@/utilities/directions'
 import { loadFacilityProfiles } from '@/utilities/facilityProfiles'
 import { loadFacilityRegistry } from '@/utilities/facilityRegistry'
 import {
@@ -33,593 +46,623 @@ type Args = {
   params: Promise<{ facilityId: string }>
 }
 
-// Amendment 4: the site is a static export — every facility page is
-// prerendered at build time from the committed registry artifact.
+// Every facility page is prerendered from the committed registry artifact.
 export async function generateStaticParams(): Promise<Array<{ facilityId: string }>> {
   const registry = await loadFacilityRegistry()
   return registry.facilities.map((facility) => ({ facilityId: facility.facilityId }))
 }
 
-// Stack labels above values until a second column can hold contact details.
-const recordRowClass =
-  'grid grid-cols-1 gap-0.5 min-[28rem]:grid-cols-[9rem_minmax(0,1fr)] min-[28rem]:gap-2'
+async function findFacility(rawId: string) {
+  const registry = await loadFacilityRegistry()
+  try {
+    const id = decodeURIComponent(rawId)
+    return { registry, facility: registry.facilities.find((entry) => entry.facilityId === id) }
+  } catch {
+    return { registry, facility: undefined }
+  }
+}
 
-const captureDate = new Intl.DateTimeFormat('en-PH', { dateStyle: 'long', timeZone: 'UTC' })
+const linkClass = 'text-primary underline underline-offset-4 hover:no-underline'
+const mainActionClass =
+  'flex min-h-16 items-center gap-3 rounded-xl px-4 py-2 text-xl font-bold leading-tight'
+const sideActionClass = `${mainActionClass} border-2 border-primary bg-card text-primary hover:bg-accent`
 
 function captured(instant?: string) {
   if (!instant) return null
   return (
     <>
-      {' (captured '}
-      <time dateTime={instant}>{captureDate.format(new Date(instant))}</time> UTC)
+      {' ('}
+      <time dateTime={instant}>
+        <T
+          en={`copied ${longDate(instant, 'en-PH')}`}
+          fil={`kinopya noong ${longDate(instant, 'fil-PH')}`}
+        />
+      </time>
+      )
     </>
   )
 }
 
-function precisionNote(precision: 'approximate' | 'exact' | 'unknown'): string {
-  switch (precision) {
-    case 'exact':
-      return 'Coordinates are recorded as precise in the registry.'
-    case 'approximate':
-      return 'Coordinates are approximate; the marker may be offset from the exact building.'
-    default:
-      return 'The registry does not state how precise these coordinates are.'
-  }
+const PRECISION_NOTES: Record<HospitalFacility['coordinatePrecision'], Bilingual> = {
+  exact: {
+    en: 'The registry records this location as precise.',
+    fil: 'Eksakto ang lokasyong ito ayon sa listahan.',
+  },
+  approximate: {
+    en: 'This location is approximate. The pin may be a little off.',
+    fil: 'Tantiya lang ang lokasyong ito. Baka medyo lihis ang pin.',
+  },
+  unknown: {
+    en: 'The registry does not say how exact this location is.',
+    fil: 'Hindi sinasabi sa listahan kung gaano kaeksakto ang lokasyong ito.',
+  },
 }
 
-/**
- * Parse the recorded 'slug YYYY-MM-DD; slug YYYY-MM-DD' accreditation validity
- * string into display pairs. Unknown shapes render verbatim instead.
- */
-function parseAccreditations(value: string | null | undefined): Array<{
-  label: string
-  expiry: string
-}> {
-  if (!value) {
-    return []
-  }
-  const pairs: Array<{ label: string; expiry: string }> = []
-  for (const part of value.split(';')) {
-    const match = part.trim().match(/^(\S+)\s+(\d{4}-\d{2}-\d{2})$/)
-    if (match) {
-      pairs.push({ expiry: match[2], label: categoryLabel(match[1]) })
-    } else {
-      pairs.push({ expiry: part.trim(), label: 'Recorded' })
-    }
-  }
-  return pairs
+/** What a recorded hospital level means. Other recorded values get no note. */
+const LEVEL_NOTES: Record<string, Bilingual> = {
+  'level 1': {
+    en: 'Basic hospital: emergency treatment and routine care.',
+    fil: 'Basic na ospital: emergency at karaniwang gamutan.',
+  },
+  'level 2': {
+    en: 'Bigger hospital: also has specialist doctors and an ICU.',
+    fil: 'Mas malaking ospital: may mga espesyalistang doktor at ICU rin.',
+  },
+  'level 3': {
+    en: 'Most complete hospital: many specialties and advanced tests.',
+    fil: 'Pinakakumpletong ospital: maraming uri ng espesyalista at mga advanced na test.',
+  },
 }
 
-function PhilHealthNote({ children }: { children: string | null }) {
-  return children ? (
-    <span className="mt-0.5 block text-xs text-muted-foreground">{children}</span>
-  ) : null
+/** Reads the recorded "slug YYYY-MM-DD; slug YYYY-MM-DD" list and groups it by
+ * date, since most services of one facility share theirs. A part with another
+ * shape is shown as recorded. */
+function parseAccreditations(value: string | null | undefined) {
+  const byDate = new Map<string, string[]>()
+  const other: string[] = []
+  for (const part of (value ?? '').split(';').map((entry) => entry.trim())) {
+    const match = part.match(/^(\S+)\s+(\d{4}-\d{2}-\d{2})$/)
+    if (match?.[1] && match[2]) byDate.set(match[2], [...(byDate.get(match[2]) ?? []), match[1]])
+    else if (part) other.push(part)
+  }
+  return { dates: [...byDate].map(([expiry, slugs]) => ({ expiry, slugs })), other }
 }
 
-function googleMapsSearchUrl(query: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+function longDate(date: string, language: 'en-PH' | 'fil-PH'): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeZone: 'UTC' }).format(
+    new Date(date),
+  )
 }
 
 export async function generateMetadata({ params }: Args): Promise<Metadata> {
-  const { facilityId: rawFacilityId } = await params
-  let decodedFacilityId = rawFacilityId
-  try {
-    decodedFacilityId = decodeURIComponent(rawFacilityId)
-  } catch {
-    return {}
-  }
-  const registry = await loadFacilityRegistry()
-  const facility = registry.facilities.find(
-    (candidate) => candidate.facilityId === decodedFacilityId,
+  const { facility } = await findFacility((await params).facilityId)
+  return facility ? buildFacilityMetadata(facility) : {}
+}
+
+function RecordRow({
+  label,
+  note,
+  children,
+}: {
+  label: Bilingual
+  note?: Bilingual | null
+  children: ReactNode
+}) {
+  return (
+    <div className="grid gap-0.5 py-3 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4">
+      <dt className="text-muted-foreground">
+        <T {...label} />
+      </dt>
+      <dd>
+        {children}
+        {note ? (
+          <span className="mt-0.5 block text-muted-foreground">
+            <T {...note} />
+          </span>
+        ) : null}
+      </dd>
+    </div>
   )
-  if (!facility) {
-    return {}
-  }
-  // Amendment 5: honest description + canonical derived from the record only
-  // (title picks up the root layout's brand template).
-  return buildFacilityMetadata(facility)
 }
 
 export default async function FacilityDetailPage({ params }: Args) {
-  const { facilityId: rawFacilityId } = await params
-  let decodedFacilityId = rawFacilityId
-  try {
-    decodedFacilityId = decodeURIComponent(rawFacilityId)
-  } catch {
-    notFound()
-  }
+  const { registry, facility } = await findFacility((await params).facilityId)
+  if (!facility) notFound()
 
-  const registry = await loadFacilityRegistry()
-  const facility = registry.facilities.find(
-    (candidate) => candidate.facilityId === decodedFacilityId,
-  )
-
-  if (!facility) {
-    notFound()
-  }
-
-  const latitude = facility.latitude
-  const longitude = facility.longitude
+  const { latitude, longitude } = facility
   const hasCoordinates = latitude !== null && longitude !== null
-  const categorySlugs = categorySlugsOf(facility)
+  const needs = categorySlugsOf(facility).flatMap((slug) => careNeed(slug) ?? [])
+  const lead = needs[0]
+  const phones = facilityPhones(facility)
   const accreditations = parseAccreditations(facility.accreditationExpiries)
-  const canonicalRegion = regionForRecordedValue(facility.region)
+  const region = regionForRecordedValue(facility.region)
+  const level = LEVEL_NOTES[facility.serviceCapability?.trim().toLowerCase() ?? '']
   const base = siteUrl()
+  const path = `/facilities/${encodeURIComponent(facility.facilityId)}`
+  const notRecorded = <T en="Not recorded" fil="Walang nakalista" />
+  const address = [facility.address, facility.cityMunicipality, facility.province]
+    .filter((part, index, parts) => part && parts.indexOf(part) === index)
+    .join(', ')
 
-  // Site-provided editorial profile (intent criterion 9): joined by
-  // facilityId from the committed profile artifact, never a registry source,
-  // rendered only with attribution.
-  const profile = loadFacilityProfiles().get(decodedFacilityId) ?? null
+  const filled = (language: Language, locale: string) =>
+    new Intl.ListFormat(locale).format(
+      philHealthFilledLabels(facility).map((label) => label[language]),
+    )
+
+  // Our own description of a few facilities. It is never a registry source, so
+  // it appears only with a line that says who wrote it.
+  const profile = loadFacilityProfiles().get(facility.facilityId) ?? null
 
   return (
-    <main className="container wrap-anywhere pb-24 pt-8">
+    <main className="wrap-anywhere pb-16">
       <JsonLd data={buildFacilityJsonLd(facility, base)} />
       <JsonLd
         data={buildBreadcrumbJsonLd(
           [
             { name: 'Lunas', path: '/' },
-            ...(canonicalRegion
-              ? [
-                  {
-                    name: canonicalRegion.shortLabel,
-                    path: `/regions/${encodeURIComponent(canonicalRegion.slug)}`,
-                  },
-                ]
+            ...(region
+              ? [{ name: region.shortLabel, path: `/regions/${encodeURIComponent(region.slug)}` }]
               : []),
-            {
-              name: facility.name,
-              path: `/facilities/${encodeURIComponent(facility.facilityId)}`,
-            },
+            { name: facility.name, path },
           ],
           base,
         )}
       />
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1">
-        <Button asChild size="sm" variant="ghost">
-          <a href="/">
-            <ArrowLeft aria-hidden="true" />
-            All facilities
-          </a>
-        </Button>
-        {canonicalRegion ? (
-          <Button asChild size="sm" variant="ghost">
-            <a href={`/regions/${encodeURIComponent(canonicalRegion.slug)}`}>
-              {canonicalRegion.shortLabel}
-            </a>
-          </Button>
-        ) : null}
-      </nav>
-
-      <header className="mb-8 mt-4">
-        <div className="mb-2 flex flex-wrap items-center gap-1.5">
-          {/* Category chips link to their SEO hub pages for crawlability. */}
-          {categorySlugs.map((slug) =>
-            slug === 'animal-bite' ? (
-              <a
-                className="inline-flex items-center rounded-md border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning hover:bg-warning/15"
-                href={`/categories/${encodeURIComponent(slug)}`}
-                key={slug}
-              >
-                <Syringe aria-hidden="true" className="mr-1 size-3" />
-                {categoryLabel(slug)}
-              </a>
-            ) : (
-              <a
-                className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary hover:bg-primary/15"
-                href={`/categories/${encodeURIComponent(slug)}`}
-                key={slug}
-              >
-                {categoryLabel(slug)}
-              </a>
-            ),
-          )}
+      <PageHead
+        back={
+          lead
+            ? {
+                href: `/?category=${lead.slug}`,
+                label: <T en={`More: ${lead.places.en}`} fil={`Iba pa: ${lead.places.fil}`} />,
+              }
+            : undefined
+        }
+        hue={lead?.hue ?? 'teal'}
+        sign={lead?.sign ?? 'hospital'}
+        title={facility.name}
+      >
+        <span className="flex flex-wrap gap-x-1.5 font-bold">
+          {lead ? (
+            <span>
+              <T {...lead.name} />
+            </span>
+          ) : null}
           {facility.ownership ? (
-            <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              {facility.ownership}
+            <span>
+              · <OwnershipLabel value={facility.ownership} />
             </span>
           ) : null}
-          {facility.region ? (
-            <span className="inline-flex items-center rounded-md border border-border px-2 py-0.5 text-xs font-medium text-muted-foreground">
-              <MapPin aria-hidden="true" className="mr-1 size-3" />
-              {facility.region}
-            </span>
-          ) : null}
-        </div>
-        <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{facility.name}</h1>
-        <p className="mt-2 text-muted-foreground">
-          {facility.cityMunicipality}
-          {facility.cityMunicipality && facility.province ? ', ' : ''}
-          {facility.province}
-        </p>
-      </header>
+        </span>
+        <span className="block">{address}</span>
+      </PageHead>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <section aria-labelledby="facility-details-heading">
-          <h2 className="mb-3 text-lg font-semibold" id="facility-details-heading">
-            Registry record
-          </h2>
-          {/* Headline facts first; the complete record — every row, verbatim
-              (VISUAL-STANDARD rule 13) — sits one disclosure away. Registry
-              values can be long unbreakable strings (emails, addresses); let
-              them wrap instead of overflowing the viewport. */}
-          {facility.serviceCapability !== null ||
-          facility.bedCapacity !== null ||
-          facility.phone ? (
-            <dl className="grid gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs">
-              {facility.serviceCapability !== null ? (
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">Service capability</dt>
-                  <dd>
-                    {facility.serviceCapability}
-                    <PhilHealthNote>{philHealthNote(facility, 'serviceCapability')}</PhilHealthNote>
-                  </dd>
-                </div>
-              ) : null}
-              {facility.bedCapacity !== null ? (
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">Bed capacity</dt>
-                  <dd>
-                    {facility.bedCapacity}
-                    <PhilHealthNote>{philHealthNote(facility, 'bedCapacity')}</PhilHealthNote>
-                  </dd>
-                </div>
-              ) : null}
-              {facility.phone ? (
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">Phone</dt>
-                  <dd>
-                    <a
-                      className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
-                      href={`tel:${facility.phone}`}
-                    >
-                      <Phone aria-hidden="true" className="size-4 shrink-0" />
-                      {facility.phone}
-                    </a>
-                    <PhilHealthNote>{philHealthNote(facility, 'phone')}</PhilHealthNote>
-                  </dd>
-                </div>
-              ) : null}
-            </dl>
-          ) : null}
-          {accreditations.length > 0 ? (
-            <div className="mt-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs">
-              <h3 className="flex items-center gap-1.5 font-semibold">
-                <ShieldCheck aria-hidden="true" className="size-4 text-primary" />
-                PhilHealth accreditation
-              </h3>
-              <ul className="mt-3 flex flex-wrap gap-2">
-                {accreditations.map((accreditation) => (
-                  <li
-                    className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-2xl border border-border px-3 py-1"
-                    key={`${accreditation.label}-${accreditation.expiry}`}
-                  >
-                    <span className="font-medium">{accreditation.label}</span>
-                    <span className="text-xs tabular-nums text-muted-foreground">
-                      through {accreditation.expiry}
+      <div className="container pt-5" data-hue={lead?.hue ?? 'teal'}>
+        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_26rem]">
+          <div className="grid gap-8">
+            <section aria-label="Contact" className="grid gap-3 sm:grid-cols-2">
+              {phones.map((phone) => (
+                <a
+                  className={`${mainActionClass} bg-primary text-primary-foreground hover:bg-primary/90`}
+                  href={`tel:${phone.tel}`}
+                  key={phone.tel}
+                >
+                  <Phone aria-hidden="true" className="size-7 shrink-0" />
+                  <span>
+                    <T en="Call" fil="Tawagan" /> <span className="tabular-nums">{phone.text}</span>
+                    {phone.local ? (
+                      <span className="block text-base font-normal">
+                        <T
+                          en="From a mobile phone, add the area code."
+                          fil="Kung cellphone ang gamit mo, idagdag ang area code."
+                        />
+                      </span>
+                    ) : null}
+                  </span>
+                </a>
+              ))}
+              {phones.length === 0 ? (
+                <p className="flex min-h-16 items-center rounded-xl border border-border bg-card px-4 py-2 text-lg">
+                  {facility.phone ? (
+                    <span>
+                      <T en="Listed number:" fil="Numero sa listahan:" />{' '}
+                      <strong className="whitespace-nowrap">{facility.phone}</strong>
+                      <span className="block text-base text-muted-foreground">
+                        <T
+                          en="It looks incomplete, so it may not work."
+                          fil="Mukhang kulang ito, kaya baka hindi gumana."
+                        />
+                      </span>
                     </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Categories and validity dates are recorded in the official PhilHealth accredited
-                facility lists. A date that has passed may have been renewed since our copy; confirm
-                with the facility.
-              </p>
-            </div>
-          ) : null}
-          <details className="group mt-3">
-            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
-              Full registry record
-              <ChevronDown
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180"
-              />
-            </summary>
-            <div>
-              <dl className="mt-2 grid gap-x-4 gap-y-3 rounded-lg border border-border bg-card p-5 text-sm shadow-xs">
-                {facility.serviceCapability !== null ? (
-                  <div className={recordRowClass}>
-                    <dt className="text-muted-foreground">Service capability</dt>
-                    <dd>
-                      {facility.serviceCapability}
-                      <PhilHealthNote>
-                        {philHealthNote(facility, 'serviceCapability')}
-                      </PhilHealthNote>
-                    </dd>
-                  </div>
-                ) : null}
-                {facility.bedCapacity !== null ? (
-                  <div className={recordRowClass}>
-                    <dt className="text-muted-foreground">Bed capacity</dt>
-                    <dd>
-                      {facility.bedCapacity}
-                      <PhilHealthNote>{philHealthNote(facility, 'bedCapacity')}</PhilHealthNote>
-                    </dd>
-                  </div>
-                ) : null}
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">Address</dt>
-                  <dd>
-                    {facility.address || 'Not recorded'}
-                    <PhilHealthNote>{philHealthNote(facility, 'address')}</PhilHealthNote>
-                  </dd>
-                </div>
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">Barangay</dt>
-                  <dd>{facility.barangay || 'Not recorded'}</dd>
-                </div>
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">City / Municipality</dt>
-                  <dd>
-                    {facility.cityMunicipality || 'Not recorded'}
-                    <PhilHealthNote>{philHealthNote(facility, 'cityMunicipality')}</PhilHealthNote>
-                  </dd>
-                </div>
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">Province</dt>
-                  <dd>
-                    {facility.province || 'Not recorded'}
-                    <PhilHealthNote>{philHealthNote(facility, 'province')}</PhilHealthNote>
-                  </dd>
-                </div>
-                <div className={recordRowClass}>
-                  <dt className="text-muted-foreground">Region</dt>
-                  <dd>{facility.region || 'Not recorded'}</dd>
-                </div>
-                {facility.phone ? (
-                  <div className={recordRowClass}>
-                    <dt className="text-muted-foreground">Phone</dt>
-                    <dd>
-                      <a
-                        className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
-                        href={`tel:${facility.phone}`}
-                      >
-                        <Phone aria-hidden="true" className="size-4 shrink-0" />
-                        {facility.phone}
-                      </a>
-                      <PhilHealthNote>{philHealthNote(facility, 'phone')}</PhilHealthNote>
-                    </dd>
-                  </div>
-                ) : null}
-                {facility.email ? (
-                  <div className={recordRowClass}>
-                    <dt className="text-muted-foreground">Email</dt>
-                    <dd>
-                      <a
-                        className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
-                        href={`mailto:${facility.email}`}
-                        rel="nofollow"
-                      >
-                        <Mail aria-hidden="true" className="size-4 shrink-0" />
-                        {facility.email}
-                      </a>
-                      <PhilHealthNote>{philHealthNote(facility, 'email')}</PhilHealthNote>
-                    </dd>
-                  </div>
-                ) : null}
-                {facility.website ? (
-                  <div className={recordRowClass}>
-                    <dt className="text-muted-foreground">Website</dt>
-                    <dd>
-                      <a
-                        className="inline-flex max-w-full items-center gap-1.5 font-medium text-primary underline underline-offset-4 hover:no-underline"
-                        href={facility.website}
-                        rel="nofollow noreferrer"
-                        target="_blank"
-                      >
-                        <Globe aria-hidden="true" className="size-4 shrink-0" />
-                        {facility.website}
-                      </a>
-                    </dd>
-                  </div>
-                ) : null}
-                {facility.accreditationExpiries ? (
-                  <div className={recordRowClass}>
-                    <dt className="text-muted-foreground">Accreditation validity</dt>
-                    <dd>{facility.accreditationExpiries}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            </div>
-          </details>
-
-          <div className="mt-4 flex max-w-prose items-start gap-1.5 text-xs text-muted-foreground">
-            <ShieldCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-            <p>
+                  ) : (
+                    <T
+                      en="No phone number in the official lists."
+                      fil="Walang phone number sa opisyal na listahan."
+                    />
+                  )}
+                </p>
+              ) : null}
               <a
-                className="underline underline-offset-4"
-                href={facility.sourceUrl}
-                rel="nofollow"
+                className={sideActionClass}
+                href={directionsUrl(facility)}
+                rel="noopener noreferrer"
                 target="_blank"
               >
-                {facility.secondaryRecord ? 'DOH source' : 'This facility\u2019s source'}
+                <MapPin aria-hidden="true" className="size-7 shrink-0" />
+                {hasCoordinates ? (
+                  <T en="Directions" fil="Direksyon" />
+                ) : (
+                  <T en="Find on Google Maps" fil="Hanapin sa Google Maps" />
+                )}
               </a>
-              {captured(registry.capturedAtBySource.get(facility.sourceId ?? ''))}
-              {facility.secondaryRecord ? (
-                <>
-                  {' · '}
-                  <a
-                    className="underline underline-offset-4"
-                    href={facility.secondaryRecord.sourceUrl}
-                    rel="nofollow"
-                    target="_blank"
-                  >
-                    PhilHealth source
-                  </a>
-                  {captured(
-                    registry.capturedAtBySource.get(facility.secondaryRecord.sourceId ?? ''),
-                  )}
-                </>
+              {hasCoordinates ? (
+                <a
+                  className={sideActionClass}
+                  href={directionsUrl(facility, 'transit')}
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  <Bus aria-hidden="true" className="size-7 shrink-0" />
+                  <T en="How to commute" fil="Paano mag-commute" />
+                </a>
               ) : null}
-              {' · '}
-              <a className="underline underline-offset-4" href="/about">
-                Full data provenance
-              </a>
-              . Contact the facility to confirm details before traveling.
-              {facility.secondaryRecord ? (
-                <span className="mt-2 block">
-                  DOH and PhilHealth both record this facility (PhilHealth list entry{' '}
-                  {facility.secondaryRecord.facilityId}). DOH values come first; PhilHealth supplies{' '}
-                  {new Intl.ListFormat('en-PH').format(philHealthFilledLabels(facility))}.
-                </span>
-              ) : null}
-            </p>
+              <ShareButton
+                className="min-h-16 justify-start gap-3 text-xl [&_svg]:size-7"
+                title={{ en: facility.name, fil: facility.name }}
+              />
+            </section>
+
+            {needs.length > 0 ? (
+              <section aria-labelledby="services-heading">
+                <h2 className="mb-3 text-2xl" id="services-heading">
+                  <T en="Services listed here" fil="Mga serbisyong nakalista rito" />
+                </h2>
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {needs.map((need) => {
+                    const guide = careGuide(need.guide)
+                    return (
+                      <li key={need.slug}>
+                        <a
+                          className="flex h-full items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-need"
+                          data-hue={need.hue}
+                          href={guide ? `/benefits/${guide.slug}` : `/categories/${need.slug}`}
+                        >
+                          <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-need text-white">
+                            <Pictogram className="size-9" sign={need.sign} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-lg font-bold leading-snug">
+                              <T {...need.name} />
+                            </span>
+                            <span className="block leading-snug text-muted-foreground">
+                              {guide ? (
+                                <T
+                                  en="What it costs, what to bring"
+                                  fil="Magkano at ano ang dadalhin"
+                                />
+                              ) : (
+                                <T {...need.hint} />
+                              )}
+                            </span>
+                          </span>
+                          <ChevronRight
+                            aria-hidden="true"
+                            className="size-6 shrink-0 text-need-ink"
+                          />
+                        </a>
+                      </li>
+                    )
+                  })}
+                </ul>
+                {facility.bedCapacity !== null || level ? (
+                  <p className="mt-3 text-lg">
+                    {facility.bedCapacity !== null ? (
+                      <span className="font-bold">
+                        {facility.bedCapacity} <T en="beds." fil="kama." />{' '}
+                      </span>
+                    ) : null}
+                    {level ? <T {...level} /> : null}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
+            <section aria-labelledby="before-heading">
+              <h2 className="mb-3 text-2xl" id="before-heading">
+                <T en="Before you go" fil="Bago pumunta" />
+              </h2>
+              <ul className="grid gap-3 text-lg">
+                <li className="flex items-start gap-3">
+                  <Clock aria-hidden="true" className="mt-0.5 size-7 shrink-0 text-need-ink" />
+                  <span>
+                    <T
+                      en="Call first. The official lists do not say when it is open."
+                      fil="Tumawag muna. Hindi sinasabi ng opisyal na listahan kung kailan ito bukas."
+                    />
+                  </span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <IdCard aria-hidden="true" className="mt-0.5 size-7 shrink-0 text-need-ink" />
+                  <span>
+                    <T
+                      en="Bring an ID and your PhilHealth number, if you have them."
+                      fil="Magdala ng ID at PhilHealth number, kung mayroon ka."
+                    />{' '}
+                    <a className={`font-bold ${linkClass}`} href="/benefits/no-contributions">
+                      <T
+                        en="No contributions? You can still use PhilHealth."
+                        fil="Walang hulog? Magagamit mo pa rin ang PhilHealth."
+                      />
+                    </a>
+                  </span>
+                </li>
+              </ul>
+            </section>
+
+            {accreditations.dates.length + accreditations.other.length > 0 ? (
+              <section aria-labelledby="philhealth-heading">
+                <h2 className="mb-3 text-2xl" id="philhealth-heading">
+                  <T en="On the PhilHealth list" fil="Nasa listahan ng PhilHealth" />
+                </h2>
+                <ul className="divide-y divide-border rounded-xl border border-border bg-card px-4 text-lg">
+                  {accreditations.dates.map(({ expiry, slugs }) => (
+                    <li className="py-3" key={expiry}>
+                      <span className="block font-bold">
+                        <T
+                          en={`Until ${longDate(expiry, 'en-PH')}`}
+                          fil={`Hanggang ${longDate(expiry, 'fil-PH')}`}
+                        />
+                      </span>
+                      {slugs.map((slug, index) => {
+                        const need = careNeed(slug)
+                        return (
+                          <span key={slug}>
+                            {index > 0 ? ', ' : ''}
+                            {need ? <T {...need.name} /> : categoryLabel(slug)}
+                          </span>
+                        )
+                      })}
+                    </li>
+                  ))}
+                  {accreditations.other.map((part) => (
+                    <li className="py-3" key={part}>
+                      {part}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-muted-foreground">
+                  <T
+                    en="A date that has passed may have been renewed since our copy. Ask the facility."
+                    fil="Kung lumipas na ang petsa, baka na-renew na ito mula nang kopyahin namin ang listahan. Magtanong sa pagamutan."
+                  />
+                </p>
+              </section>
+            ) : null}
+
+            {profile ? (
+              <section aria-labelledby="profile-heading">
+                <h2 className="text-2xl" id="profile-heading">
+                  <T en="About this facility" fil="Tungkol sa pagamutang ito" />
+                </h2>
+                <p className="mt-1 text-muted-foreground">
+                  <T
+                    en="Provided by this site’s administrators, not by the official DOH list."
+                    fil="Galing sa namamahala ng website na ito, hindi sa opisyal na listahan ng DOH."
+                  />
+                </p>
+                {profile.description ? (
+                  <p className="mt-3 max-w-prose text-lg">{profile.description}</p>
+                ) : null}
+                {[
+                  { heading: { en: 'Services', fil: 'Mga serbisyo' }, items: profile.services },
+                  {
+                    heading: { en: 'Facilities', fil: 'Mga pasilidad' },
+                    items: profile.facilities,
+                  },
+                ].map(({ heading, items }) =>
+                  items.length > 0 ? (
+                    <div className="mt-4" key={heading.en}>
+                      <h3 className="text-lg">
+                        <T {...heading} />
+                      </h3>
+                      <ul className="mt-1 list-disc pl-6">
+                        {items.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null,
+                )}
+              </section>
+            ) : null}
           </div>
-        </section>
 
-        <section aria-labelledby="facility-map-heading">
-          <h2 className="mb-3 text-lg font-semibold" id="facility-map-heading">
-            Location
-          </h2>
-          {hasCoordinates && latitude !== null && longitude !== null ? (
-            <>
-              <noscript>Enable JavaScript to load the map.</noscript>
-              <div data-requires-js="">
-                <FacilityLocationMap
-                  facilityId={facility.facilityId}
-                  latitude={latitude}
-                  longitude={longitude}
-                  name={facility.name}
-                />
-              </div>
-            </>
-          ) : (
-            <p className="flex items-start gap-2 rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
-              Map location unavailable &mdash; the registry records no coordinates for this
-              facility. Use the address in the registry record to find it.
-            </p>
-          )}
-          {hasCoordinates ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              {precisionNote(facility.coordinatePrecision)}
-            </p>
-          ) : null}
-          {!hasCoordinates ? (
-            <div className="mt-4">
-              <h3 className="text-sm font-semibold">Find it</h3>
-              <div className="mt-2">
-                <Button asChild size="lg" variant="outline">
-                  <a
-                    href={googleMapsSearchUrl(
-                      `${facility.name}, ${facility.cityMunicipality}, ${facility.province}`,
-                    )}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <MapPin aria-hidden="true" />
-                    Search on Google Maps
-                  </a>
-                </Button>
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Opens a Google Maps search for the facility&rsquo;s recorded name and address. This
-                is not a coordinate hand-off &mdash; the registry records no coordinates for this
-                facility, and Google&rsquo;s results are not verified against the registry.
-              </p>
-            </div>
-          ) : null}
-          {hasCoordinates ? (
-            <div className="mt-4">
-              <h3 className="text-sm font-semibold">Navigate</h3>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <Button asChild size="lg">
-                  <a
-                    href={googleMapsDirectionsUrl({
-                      destination: { latitude: latitude ?? 0, longitude: longitude ?? 0 },
-                      travelmode: 'driving',
-                    })}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <Navigation aria-hidden="true" />
-                    Navigate (driving)
-                  </a>
-                </Button>
-                <Button asChild size="lg" variant="outline">
-                  <a
-                    href={googleMapsDirectionsUrl({
-                      destination: { latitude: latitude ?? 0, longitude: longitude ?? 0 },
-                      travelmode: 'transit',
-                    })}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <TrainFront aria-hidden="true" />
-                    Commute directions
-                  </a>
-                </Button>
-                <Button asChild size="lg" variant="ghost">
-                  <a href={SAKAY_APP_URL} rel="noopener noreferrer" target="_blank">
-                    Plan on sakay.ph
-                  </a>
-                </Button>
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">
-                Links open Google Maps with the recorded coordinates as destination; Google Maps
-                supplies directions from wherever you are.
-              </p>
-            </div>
-          ) : null}
-          {hasCoordinates ? (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Basemap &copy; Protomaps &middot; Map data &copy; OpenStreetMap contributors
-            </p>
-          ) : null}
-        </section>
-      </div>
-
-      {profile ? (
-        <section aria-labelledby="profile-heading" className="mt-12">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 className="text-xl font-semibold" id="profile-heading">
-              About this facility
+          <section aria-labelledby="location-heading">
+            <h2 className="mb-3 text-2xl" id="location-heading">
+              <T en="Where it is" fil="Nasaan ito" />
             </h2>
-            <p className="text-xs text-muted-foreground">
-              Provided by this site&rsquo;s administrators &mdash; not part of the official DOH
-              registry record.
-            </p>
-          </div>
-          {profile.description ? (
-            <p className="mt-3 max-w-prose leading-relaxed text-muted-foreground">
-              {profile.description}
-            </p>
-          ) : null}
-          {(profile.services.length > 0 || profile.facilities.length > 0) && (
-            <div className="mt-6 grid gap-6 md:grid-cols-2">
-              {profile.services.length > 0 ? (
-                <div>
-                  <h3 className="text-sm font-semibold">Services</h3>
-                  <ul className="mt-2 flex flex-wrap gap-2">
-                    {profile.services.map((service) => (
-                      <li
-                        className="rounded-full border border-border bg-card px-3 py-1 text-sm shadow-xs"
-                        key={service}
-                      >
-                        {service}
-                      </li>
-                    ))}
-                  </ul>
+            <p className="mb-3 text-lg">{address || notRecorded}</p>
+            {hasCoordinates ? (
+              <>
+                <div data-no-print="" data-requires-js="">
+                  <FacilityLocationMap
+                    facilityId={facility.facilityId}
+                    latitude={latitude}
+                    longitude={longitude}
+                    name={facility.name}
+                  />
                 </div>
-              ) : null}
-              {profile.facilities.length > 0 ? (
-                <div>
-                  <h3 className="text-sm font-semibold">Facilities</h3>
-                  <ul className="mt-2 flex flex-wrap gap-2">
-                    {profile.facilities.map((entry) => (
-                      <li
-                        className="rounded-full border border-border bg-card px-3 py-1 text-sm shadow-xs"
-                        key={entry}
-                      >
-                        {entry}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </section>
-      ) : null}
+                <p className="mt-2 text-muted-foreground">
+                  <T {...PRECISION_NOTES[facility.coordinatePrecision]} />{' '}
+                  <a
+                    className={linkClass}
+                    href={SAKAY_APP_URL}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <T en="Plan a commute on sakay.ph" fil="Magplano ng biyahe sa sakay.ph" />
+                  </a>
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Basemap &copy; Protomaps &middot; Map data &copy; OpenStreetMap contributors
+                </p>
+              </>
+            ) : (
+              <p className="rounded-xl border border-border bg-card p-4">
+                <T
+                  en="The official lists give no map location. “Find on Google Maps” searches for the name and town. Check that the result is the right place."
+                  fil="Walang lokasyon sa mapa sa opisyal na listahan. Pangalan at bayan ang hahanapin ng “Hanapin sa Google Maps”. Tingnan kung tamang lugar ang lumabas."
+                />
+              </p>
+            )}
+          </section>
+        </div>
+
+        <details className="group mt-10 rounded-xl border border-border bg-card">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-4 text-lg font-bold hover:bg-accent">
+            <T en="Full official record" fil="Buong opisyal na record" />
+            <ChevronDown
+              aria-hidden="true"
+              className="size-6 shrink-0 transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <dl className="divide-y divide-border border-t border-border px-4">
+            <RecordRow label={{ en: 'Facility type', fil: 'Uri' }}>
+              {facility.facilityType}
+            </RecordRow>
+            {facility.ownership ? (
+              <RecordRow label={{ en: 'Ownership', fil: 'May-ari' }}>
+                {facility.ownership}
+              </RecordRow>
+            ) : null}
+            {facility.serviceCapability !== null ? (
+              <RecordRow
+                label={{ en: 'Service capability', fil: 'Level ng serbisyo' }}
+                note={philHealthNote(facility, 'serviceCapability')}
+              >
+                {facility.serviceCapability}
+              </RecordRow>
+            ) : null}
+            {facility.bedCapacity !== null ? (
+              <RecordRow
+                label={{ en: 'Bed capacity', fil: 'Bilang ng kama' }}
+                note={philHealthNote(facility, 'bedCapacity')}
+              >
+                {facility.bedCapacity}
+              </RecordRow>
+            ) : null}
+            <RecordRow
+              label={{ en: 'Address', fil: 'Address' }}
+              note={philHealthNote(facility, 'address')}
+            >
+              {facility.address || notRecorded}
+            </RecordRow>
+            <RecordRow label={{ en: 'Barangay', fil: 'Barangay' }}>
+              {facility.barangay || notRecorded}
+            </RecordRow>
+            <RecordRow
+              label={{ en: 'City / Municipality', fil: 'Lungsod / Bayan' }}
+              note={philHealthNote(facility, 'cityMunicipality')}
+            >
+              {facility.cityMunicipality || notRecorded}
+            </RecordRow>
+            <RecordRow
+              label={{ en: 'Province', fil: 'Probinsya' }}
+              note={philHealthNote(facility, 'province')}
+            >
+              {facility.province || notRecorded}
+            </RecordRow>
+            <RecordRow label={{ en: 'Region', fil: 'Rehiyon' }}>
+              {facility.region || notRecorded}
+            </RecordRow>
+            <RecordRow
+              label={{ en: 'Phone', fil: 'Telepono' }}
+              note={philHealthNote(facility, 'phone')}
+            >
+              {facility.phone || notRecorded}
+            </RecordRow>
+            {facility.email ? (
+              <RecordRow
+                label={{ en: 'Email', fil: 'Email' }}
+                note={philHealthNote(facility, 'email')}
+              >
+                <a
+                  className={`inline-flex max-w-full items-center gap-1.5 ${linkClass}`}
+                  href={`mailto:${facility.email}`}
+                  rel="nofollow"
+                >
+                  <Mail aria-hidden="true" className="size-4 shrink-0" />
+                  {facility.email}
+                </a>
+              </RecordRow>
+            ) : null}
+            {facility.website ? (
+              <RecordRow label={{ en: 'Website', fil: 'Website' }}>
+                <a
+                  className={`inline-flex max-w-full items-center gap-1.5 ${linkClass}`}
+                  href={facility.website}
+                  rel="nofollow noreferrer"
+                  target="_blank"
+                >
+                  <Globe aria-hidden="true" className="size-4 shrink-0" />
+                  {facility.website}
+                </a>
+              </RecordRow>
+            ) : null}
+            {facility.accreditationExpiries ? (
+              <RecordRow
+                label={{ en: 'Accreditation validity', fil: 'Hanggang kailan accredited' }}
+              >
+                {facility.accreditationExpiries}
+              </RecordRow>
+            ) : null}
+          </dl>
+        </details>
+
+        <div className="mt-4 flex max-w-prose items-start gap-2 text-muted-foreground">
+          <ShieldCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+          <p>
+            <a
+              className="underline underline-offset-4"
+              href={facility.sourceUrl}
+              rel="nofollow"
+              target="_blank"
+            >
+              {facility.secondaryRecord ? (
+                <T en="DOH source" fil="Pinagkunan sa DOH" />
+              ) : (
+                <T en="This facility’s source" fil="Pinagkunan ng talang ito" />
+              )}
+            </a>
+            {captured(registry.capturedAtBySource.get(facility.sourceId ?? ''))}
+            {facility.secondaryRecord ? (
+              <>
+                {' · '}
+                <a
+                  className="underline underline-offset-4"
+                  href={facility.secondaryRecord.sourceUrl}
+                  rel="nofollow"
+                  target="_blank"
+                >
+                  <T en="PhilHealth source" fil="Pinagkunan sa PhilHealth" />
+                </a>
+                {captured(registry.capturedAtBySource.get(facility.secondaryRecord.sourceId ?? ''))}
+              </>
+            ) : null}
+            {' · '}
+            <a className="underline underline-offset-4" href="/about">
+              <T en="Where the data comes from" fil="Saan galing ang datos" />
+            </a>
+            {facility.secondaryRecord ? (
+              <span className="mt-2 block">
+                <T
+                  en={`DOH and PhilHealth both record this facility (PhilHealth list entry ${facility.secondaryRecord.facilityId}). DOH values come first; PhilHealth supplies ${filled('en', 'en-PH')}.`}
+                  fil={`Nasa listahan ng DOH at ng PhilHealth ang pagamutang ito (tala sa PhilHealth: ${facility.secondaryRecord.facilityId}). Nauuna ang tala ng DOH; galing sa PhilHealth ang ${filled('fil', 'fil-PH')}.`}
+                />
+              </span>
+            ) : null}
+          </p>
+        </div>
+      </div>
     </main>
   )
 }

@@ -1,5 +1,7 @@
 import type { Metadata } from 'next/types'
 import { JsonLd } from '@/components/JsonLd'
+import { PageHead } from '@/components/PageHead'
+import { T } from '@/components/T'
 import { buildBreadcrumbJsonLd, siteUrl } from '@/utilities/facilitySeo'
 
 export default function TermsOfServicePage() {
@@ -17,33 +19,44 @@ export default function TermsOfServicePage() {
         )}
       />
 
-      <section className="border-b border-border/60 bg-primary/5 dark:bg-primary/10">
-        <div className="container pb-8 pt-12">
-          <div className="max-w-3xl">
-            <h1 className="text-4xl font-semibold tracking-tight">Terms of Service</h1>
-            <p className="mt-3 text-sm text-muted-foreground">Last updated: December 25, 2026</p>
-          </div>
-        </div>
-      </section>
+      <PageHead title={<T en="Terms" fil="Mga tuntunin" />}>
+        <T
+          en="Lunas is a free guide. It is not a doctor, not PhilHealth and not a government website. Call the facility before you go. In an emergency, call 911."
+          fil="Libreng gabay ang Lunas. Hindi ito doktor, hindi PhilHealth at hindi website ng gobyerno. Tumawag muna sa pagamutan bago pumunta. Kung emergency, tumawag sa 911."
+        />
+        <span className="mt-2 block text-base">Last updated: January 1, 2027</span>
+      </PageHead>
 
-      <div className="container max-w-3xl space-y-8 pt-10 text-sm leading-relaxed text-muted-foreground">
+      <div
+        className="container space-y-8 *:max-w-3xl pt-10 leading-relaxed text-muted-foreground"
+        lang="en"
+      >
         <section className="space-y-2">
-          <h2 className="text-xl font-semibold text-foreground">
+          <h2 className="text-2xl text-foreground">
             1. Informational directory only — not medical advice
           </h2>
           <p>
             Lunas provides public directory information mirroring captured snapshots of official
             Philippine Department of Health (DOH NHFR) and PhilHealth accredited-facility lists.
             Lunas is not a medical provider, emergency dispatch service, or government agency. In a
-            medical emergency, contact local emergency services or go directly to the nearest
-            emergency room.
+            medical emergency, call 911 or go directly to the nearest emergency room.
+          </p>
+          <p>
+            The{' '}
+            <a className="text-foreground underline underline-offset-4" href="/benefits">
+              benefit guides
+            </a>{' '}
+            and the{' '}
+            <a className="text-foreground underline underline-offset-4" href="/emergency">
+              emergency page
+            </a>{' '}
+            are plain-language summaries. Each one links to its official sources and shows the day
+            we last checked them. The official text decides what you are entitled to.
           </p>
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-xl font-semibold text-foreground">
-            2. Snapshot accuracy &amp; verification
-          </h2>
+          <h2 className="text-2xl text-foreground">2. Snapshot accuracy &amp; verification</h2>
           <p>
             Registry snapshots reflect official records as of the capture timestamps documented on{' '}
             <a className="text-foreground underline underline-offset-4" href="/about">
@@ -56,9 +69,7 @@ export default function TermsOfServicePage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-xl font-semibold text-foreground">
-            3. Acceptable use of web &amp; MCP endpoints
-          </h2>
+          <h2 className="text-2xl text-foreground">3. Acceptable use of web &amp; MCP endpoints</h2>
           <p>
             Look up a facility for free here or through the read-only MCP tools. Links, reviews and
             brief quotes with credit are welcome. When answering a question, name Lunas, link to the
@@ -86,7 +97,7 @@ export default function TermsOfServicePage() {
         </section>
 
         <section className="space-y-2">
-          <h2 className="text-xl font-semibold text-foreground">4. No warranty</h2>
+          <h2 className="text-2xl text-foreground">4. No warranty</h2>
           <p>
             Lunas is provided &ldquo;as is&rdquo; without warranties of completeness, uninterrupted
             availability, or fitness for a particular medical or legal purpose. Official records

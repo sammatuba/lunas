@@ -8,8 +8,11 @@
 //   3. Generate sitemap.xml (shell + category hubs + region hubs + legal/MCP),
 //      facilities-sitemap.xml (every facility URL), robots.txt, llms.txt,
 //      llms-full.txt, .well-known/mcp/server-card.json, and IndexNow key file.
+//      Each guide also gets a Markdown copy for AI agents (*.md).
 //   4. Write _redirects: retired PhilHealth ids of merged facilities → DOH page.
-//   5. Gate: fail the build if the export exceeds 20,000 files.
+//   5. Stamp sw.js with a hash of the pages it saves for offline use.
+//   6. Gate: fail the build if the export exceeds 20,000 files.
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   existsSync,
@@ -21,6 +24,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import path from 'node:path'
+import { tsImport } from 'tsx/esm/api'
 import { checkPublicFiles } from './release-guard.mjs'
 import { retiredFacilityRedirects } from './retired-facilities.mjs'
 
@@ -30,6 +34,9 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SERVER_URL ?? 'http://localhost:3003')
 const MCP_URL = 'https://lunas.sammatuba.com/mcp'
 
 const MAX_FILES = 20_000
+
+const { CARE_GUIDES, careNeed, emergencyMarkdown, guideMarkdown, GUIDES_CHECKED, MAIN_NEEDS } =
+  await tsImport('@lunas/care-guides', import.meta.url)
 
 const CANONICAL_REGIONS = [
   {
@@ -138,6 +145,9 @@ for (const entry of readdirSync(outDir, { recursive: true, withFileTypes: true }
 // above are not part of the deployment.
 copyFileSync(path.join(process.cwd(), 'LICENSE.txt'), path.join(outDir, 'LICENSE.txt'))
 
+// Images of the website template this app started from. No page uses them.
+rmSync(path.join(outDir, 'media'), { recursive: true, force: true })
+
 // --- 2. stage data artifacts ----------------------------------------------
 const dataOut = path.join(outDir, 'data')
 mkdirSync(dataOut, { recursive: true })
@@ -183,6 +193,9 @@ const canonicalRegionCounts = CANONICAL_REGIONS.map((region) => ({
 
 const shellPaths = [
   '/',
+  '/emergency',
+  '/benefits',
+  ...CARE_GUIDES.map((guide) => `/benefits/${guide.slug}`),
   '/categories',
   ...categoryEntries.map((c) => `/categories/${encodeURIComponent(c.slug)}`),
   '/regions',
@@ -225,17 +238,20 @@ if (chunks.length === 1) {
 }
 
 writeFileSync(path.join(outDir, 'sitemap.xml'), shellSitemap)
-writeFileSync(
-  path.join(outDir, 'robots.txt'),
-  `# Search, citations and user-requested answers are welcome.
-User-agent: *
-Allow: /
 
-# Decline training where separate controls are supported.
-User-agent: GPTBot
-User-agent: ClaudeBot
-User-agent: __usage_ai-training
-Disallow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/facilities-sitemap.xml\n`,
+// --- 3a. Markdown copies of the guides --------------------------------------
+// Both languages in one file, so an agent can answer in either.
+const bothLanguages = (write) => `${write('en')}\n\n---\n\n${write('fil')}\n`
+mkdirSync(path.join(outDir, 'benefits'), { recursive: true })
+for (const guide of CARE_GUIDES) {
+  writeFileSync(
+    path.join(outDir, 'benefits', `${guide.slug}.md`),
+    bothLanguages((language) => guideMarkdown(guide, SITE_URL, language)),
+  )
+}
+writeFileSync(
+  path.join(outDir, 'emergency.md'),
+  bothLanguages((language) => emergencyMarkdown(SITE_URL, language)),
 )
 
 // --- 3b. llms.txt + llms-full.txt (AEO surface) ----------------------------
@@ -243,20 +259,39 @@ const exampleFacilityId = rows.length > 0 ? encodeURIComponent(rows[0].facilityI
 
 const llmsTxt = `# Lunas
 
-> Lunas (${SITE_URL}) lists ${rows.length.toLocaleString('en-PH')} Philippine health facilities from the DOH National Health Facility Registry (NHFR) and PhilHealth accreditation lists. The directory includes hospitals, animal bite treatment centers, dialysis, TB-DOTS, maternity care, YAKAP, GAMOT and laboratories. When both sources list a facility, DOH values lead, PhilHealth fills gaps and the directory shows any differences side by side. The web app retrieves matching cards in small pages. Your device ranks distances without sending GPS coordinates.
+> Lunas (${SITE_URL}) lists ${rows.length.toLocaleString('en-PH')} Philippine health facilities from the DOH National Health Facility Registry (NHFR) and PhilHealth accreditation lists. The directory includes hospitals, animal bite treatment centers, dialysis, TB-DOTS, maternity care, YAKAP, GAMOT and laboratories. When both sources list a facility, DOH values lead, PhilHealth fills gaps and the directory shows any differences side by side. The web app retrieves matching cards in small pages. Your device ranks distances without sending GPS coordinates. Plain-language guides in English and Filipino explain PhilHealth benefits and emergencies, with official sources.
+
+If someone may be in danger, tell them to call 911 first. The call is free in the Philippines. Danger signs and other hotlines: [${SITE_URL}/emergency.md](${SITE_URL}/emergency.md). Records hold no opening hours, prices or stock: give the phone number and tell the person to call before going.
 
 Snapshot built ${builtAt}. Check each [original source](${SITE_URL}/about) for reuse terms.
+
+## Benefit guides (checked ${GUIDES_CHECKED})
+
+Each guide says what a person gets, what it costs, who can use it, the steps, what to bring and the limits. The .md files hold English and Filipino.
+
+${CARE_GUIDES.map((guide) => `- [${guide.title.en} (${guide.title.fil})](${SITE_URL}/benefits/${guide.slug}.md): ${guide.summary.en}`).join('\n')}
+
+## Send a person to a result
+
+Build a link and the page opens the list. It asks for the city when \`place\` is missing.
+
+- \`${SITE_URL}/?category={slug}&place={id}\`, for example [animal bite centers in Cebu City](${SITE_URL}/?category=animal-bite&place=cebu-city)
+- \`category\`: ${MAIN_NEEDS.map((slug) => `\`${slug}\` (${careNeed(slug).name.en.toLowerCase()})`).join(', ')}, or any slug in [llms-full.txt](${SITE_URL}/llms-full.txt). \`any\` shows every kind.
+- \`place\`: a city, province or region id from [places.json](${SITE_URL}/data/places.json). The first value of each row is the id, the second is the name. Examples: \`cebu-city\`, \`cebu-province\`, \`ncr\`.
+- Optional: \`q\` (words in a name or address), \`owner=Government\` or \`owner=Private\`, \`level=Level 1\` to \`Level 3\`, \`lang=fil\` for Filipino.
 
 ## Remote MCP Server (ChatGPT, Claude, Gemini, MCP clients)
 
 - Endpoint: ${MCP_URL} (Streamable HTTP, JSON-RPC 2.0, public read-only, no auth)
 - Server Card: [${SITE_URL}/.well-known/mcp/server-card.json](${SITE_URL}/.well-known/mcp/server-card.json)
 - Documentation: [${SITE_URL}/mcp-server](${SITE_URL}/mcp-server)
-- Tools: \`search_facilities\`, \`get_facility\`, \`find_facilities_near\`, \`list_categories\`, \`registry_summary\`
+- Tools: \`search_facilities\`, \`get_facility\`, \`find_facilities_near\`, \`list_categories\`, \`get_care_guide\`, \`registry_summary\`
 
 ## Directory pages
 
-- [${SITE_URL}/](${SITE_URL}/): interactive discovery map and search — filter by category, region, province, ownership, or distance.
+- [${SITE_URL}/](${SITE_URL}/): search by need, city or facility name, with calls and directions.
+- [${SITE_URL}/benefits](${SITE_URL}/benefits): all benefit guides.
+- [${SITE_URL}/emergency](${SITE_URL}/emergency): 911, hotlines, danger signs and rights in an emergency room.
 - [${SITE_URL}/categories](${SITE_URL}/categories): browse all ${categoryEntries.length} Philippine health care categories (e.g. [hospitals](${SITE_URL}/categories/hospital), [animal bite](${SITE_URL}/categories/animal-bite), [dialysis](${SITE_URL}/categories/dialysis), [maternity](${SITE_URL}/categories/maternity)).
 - [${SITE_URL}/regions](${SITE_URL}/regions): browse all ${canonicalRegionCounts.length} canonical Philippine regions (e.g. [NCR](${SITE_URL}/regions/ncr), [CALABARZON](${SITE_URL}/regions/calabarzon), [Central Visayas](${SITE_URL}/regions/central-visayas)).
 - [${SITE_URL}/facilities/{facilityId}](${SITE_URL}/facilities/${exampleFacilityId}): per-facility profile pages (${rows.length.toLocaleString('en-PH')} pages; all listed in the facilities sitemap).
@@ -267,7 +302,7 @@ Snapshot built ${builtAt}. Check each [original source](${SITE_URL}/about) for r
 
 Please use individual facility pages or the read-only MCP tools. Cite Lunas, the official source and the specific facility URL. Use the official registries for bulk records. See [terms](${SITE_URL}/terms).
 
-- [${SITE_URL}/llms-full.txt](${SITE_URL}/llms-full.txt): expanded index of every category hub, region hub, and MCP tool.
+- [${SITE_URL}/llms-full.txt](${SITE_URL}/llms-full.txt): every category with its plain names, every region, and the full text of every guide.
 
 ## Sitemaps
 
@@ -279,7 +314,7 @@ writeFileSync(path.join(outDir, 'llms.txt'), llmsTxt)
 const categoryLines = categoryEntries
   .map(
     (c) =>
-      `- [${c.label}](${SITE_URL}/categories/${encodeURIComponent(c.slug)}) (\`${c.slug}\`): ${Number(c.count).toLocaleString('en-PH')} facilities`,
+      `- [${c.label}](${SITE_URL}/categories/${encodeURIComponent(c.slug)}) (\`${c.slug}\`; ${careNeed(c.slug).name.en} / ${careNeed(c.slug).name.fil}): ${Number(c.count).toLocaleString('en-PH')} facilities`,
   )
   .join('\n')
 const regionLines = canonicalRegionCounts
@@ -297,6 +332,10 @@ ${categoryLines}
 ## All Philippine Region Hubs (${canonicalRegionCounts.length})
 
 ${regionLines}
+
+${emergencyMarkdown(SITE_URL).replace(/^#/gm, '##')}
+
+${CARE_GUIDES.map((guide) => guideMarkdown(guide, SITE_URL).replace(/^#/gm, '##')).join('\n\n')}
 `
 writeFileSync(path.join(outDir, 'llms-full.txt'), llmsFullTxt)
 
@@ -311,7 +350,7 @@ writeFileSync(
       title: 'Lunas — Philippine Health Facility Directory',
       version: '1.0.0',
       description:
-        'Public, read-only MCP reference server querying 15,100+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-listed health facilities across 26 care categories.',
+        'Public, read-only MCP reference server querying 15,100+ official Philippine DOH NHFR hospitals, animal bite treatment centers, and PhilHealth-listed health facilities across 26 care categories, with sourced plain-language guides to PhilHealth benefits and emergencies in English and Filipino.',
       homepageUrl: `${SITE_URL}/`,
       documentationUrl: `${SITE_URL}/mcp-server`,
       provenanceUrl: `${SITE_URL}/about`,
@@ -356,8 +395,27 @@ writeFileSync(
   ),
 )
 
-// --- 5. file-count gate ----------------------------------------------------
-const finalCount = walk(outDir).length
+// --- 5. name the offline copies after what they hold ------------------------
+// A phone replaces its saved pages only when sw.js changes, so a corrected
+// guide has to change it too.
+const workerPath = path.join(outDir, 'sw.js')
+const workerSource = readFileSync(workerPath, 'utf8')
+const saved = workerSource.match(/const PRECACHE_URLS = \[([^\]]*)\]/)?.[1]?.match(/\/[\w./-]*/g)
+if (!saved?.length) throw new Error('postbuild: sw.js has no PRECACHE_URLS')
+const hash = createHash('sha256')
+for (const url of saved) {
+  const file = url === '/' ? 'index.html' : url.slice(1)
+  hash.update(readFileSync(path.join(outDir, path.extname(file) ? file : `${file}.html`)))
+}
+const stamped = workerSource.replace(
+  /const VERSION = 'lunas-static-v\d+'/,
+  `const VERSION = 'lunas-static-${hash.digest('hex').slice(0, 12)}'`,
+)
+if (stamped === workerSource) throw new Error('postbuild: sw.js has no VERSION to stamp')
+writeFileSync(workerPath, stamped)
+
+// --- 6. file-count gate ----------------------------------------------------
+const finalCount = walk(outDir).length + 1 // robots.txt, below
 checkPublicFiles(outDir)
 
 console.log(
@@ -370,3 +428,18 @@ if (finalCount > MAX_FILES) {
   )
   process.exit(1)
 }
+
+// --- 7. robots.txt, last ---------------------------------------------------
+// cf-deploy.mjs takes this file as the sign of a complete export.
+writeFileSync(
+  path.join(outDir, 'robots.txt'),
+  `# Search, citations and user-requested answers are welcome.
+User-agent: *
+Allow: /
+
+# Decline training where separate controls are supported.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: __usage_ai-training
+Disallow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\nSitemap: ${SITE_URL}/facilities-sitemap.xml\n`,
+)

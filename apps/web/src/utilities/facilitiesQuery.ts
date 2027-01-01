@@ -1,5 +1,6 @@
 // Shared pure search and ranking functions. Only the search Worker opens the
 // registry index. The browser receives one page of cards at a time.
+import { buildPlaces, foldText } from './places'
 import { misspelledRegionsFor, resolveRegion } from './regions'
 
 /** A facility as the discovery list, map and suggestions use it. */
@@ -11,23 +12,23 @@ export interface FacilityRow {
   region: string
   province: string
   cityMunicipality: string
+  address: string | null
   latitude: number | null
   longitude: number | null
   phone: string | null
+  /** The number in the matched PhilHealth record. */
+  altPhone: string | null
   serviceCapability: string | null
   bedCapacity: number | null
   categoriesResolved: string
   distanceKm?: number
 }
 
-/** Lowercase without accents, so "Paranaque" finds "PARAÑAQUE". */
-function foldText(value: string): string {
-  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-}
-
 /** A row plus the values only filters and text search read. */
 export interface IndexedFacility extends FacilityRow {
   secondaryProvince: string | null
+  /** The city, province and region this row belongs to; see places.ts. */
+  placeIds: string[]
   searchText: string
 }
 
@@ -47,6 +48,8 @@ export interface FacilityFilters {
   category?: string | null
   /** Any-of category slugs (a category group); rows matching one qualify. */
   categoryAny?: string[] | null
+  /** Id of a city, province or region from places.ts. */
+  place?: string | null
   /** Canonical region slug, or any recorded spelling of the region. */
   region?: string | null
   province?: string | null
@@ -91,6 +94,9 @@ const SEARCHED_COLUMNS = [
   'secondaryAddress',
 ]
 
+/** "St. Luke's" and "st lukes" are one name. */
+const searchable = (value: string) => foldText(value).replace(/['’.]/g, '')
+
 /** Turns the column file back into rows. Exported for the tests. */
 export function decodeIndex(file: FacilityIndexFile): IndexedFacility[] {
   const read = (name: string): ((row: number) => string | number | null) => {
@@ -114,6 +120,7 @@ export function decodeIndex(file: FacilityIndexFile): IndexedFacility[] {
   const region = text('region')
   const province = text('province')
   const cityMunicipality = text('cityMunicipality')
+  const address = optionalText('address')
   const latitude = optionalNumber('latitude')
   const longitude = optionalNumber('longitude')
   const phone = optionalText('phone')
@@ -121,9 +128,32 @@ export function decodeIndex(file: FacilityIndexFile): IndexedFacility[] {
   const bedCapacity = optionalNumber('bedCapacity')
   const categoriesResolved = text('categoriesResolved')
   const secondaryProvince = optionalText('secondaryProvince')
-  const searched = SEARCHED_COLUMNS.map(read)
+  const altPhone = optionalText('secondaryPhone')
+  // The Worker does this at startup, which Cloudflare limits, so a value that
+  // many rows share is folded once.
+  const searched = SEARCHED_COLUMNS.map((name): ((row: number) => string | undefined) => {
+    const column = file.columns[name]
+    if (column && !Array.isArray(column)) {
+      const folded = column.values.map(searchable)
+      return (row) => folded[column.rows[row] ?? -1]
+    }
+    const value = optionalText(name)
+    return (row) => {
+      const recorded = value(row)
+      return recorded === null ? undefined : searchable(recorded)
+    }
+  })
 
-  return Array.from({ length: file.count }, (_, row) => ({
+  const searchTextOf = (row: number): string => {
+    let words = ''
+    for (const value of searched) {
+      const part = value(row)
+      if (part) words = words ? `${words} ${part}` : part
+    }
+    return words
+  }
+
+  const rows: IndexedFacility[] = Array.from({ length: file.count }, (_, row) => ({
     facilityId: facilityId(row),
     name: name(row),
     facilityType: facilityType(row),
@@ -131,28 +161,32 @@ export function decodeIndex(file: FacilityIndexFile): IndexedFacility[] {
     region: region(row),
     province: province(row),
     cityMunicipality: cityMunicipality(row),
+    address: address(row),
     latitude: latitude(row),
     longitude: longitude(row),
     phone: phone(row),
+    altPhone: altPhone(row),
     serviceCapability: serviceCapability(row),
     bedCapacity: bedCapacity(row),
     categoriesResolved: categoriesResolved(row),
     secondaryProvince: secondaryProvince(row),
-    searchText: foldText(
-      searched
-        .map((value) => value(row))
-        .filter((value) => value !== null)
-        .join(' '),
-    ),
+    placeIds: [],
+    searchText: searchTextOf(row),
   }))
+  for (const [place, members] of buildPlaces(rows).rowsByPlace) {
+    for (const row of members) rows[row]?.placeIds.push(place)
+  }
+  return rows
 }
 
 type Predicate = (facility: IndexedFacility) => boolean
 
+/** The registry records both "Level 1" and "LEVEL 1", so case is ignored. */
 function recordedAs(field: 'serviceCapability' | 'ownership', value: string): Predicate {
+  const wanted = value.toLowerCase()
   return value === '~unrecorded'
     ? (facility) => facility[field] === null
-    : (facility) => facility[field] === value
+    : (facility) => facility[field]?.toLowerCase() === wanted
 }
 
 function hasCategory(slugs: string[]): Predicate {
@@ -160,17 +194,59 @@ function hasCategory(slugs: string[]): Predicate {
   return (facility) => facility.categoriesResolved.split('|').some((slug) => wanted.has(slug))
 }
 
-/** Every word must appear, in any order. */
-function matchesQuery(query: string): Predicate[] {
-  return foldText(query)
-    .trim()
+/** What people call the large public hospitals, and words of the recorded name. */
+const NICKNAMES: Record<string, string> = {
+  pgh: 'philippine general hospital',
+  nkti: 'national kidney transplant institute',
+  pcmc: 'philippine childrens medical center',
+  ritm: 'research institute tropical medicine',
+  ncmh: 'national center mental health',
+  eamc: 'east avenue medical center',
+  qmmc: 'quirino memorial medical center',
+  vmmc: 'veterans memorial medical center',
+  jrrmmc: 'jose r reyes memorial',
+  armmc: 'amang rodriguez memorial',
+  jblmgh: 'jose b lingad memorial',
+  bghmc: 'baguio general hospital',
+  itrmc: 'ilocos training regional medical',
+  cvmc: 'cagayan valley medical center',
+  bmc: 'bicol medical center',
+  brtth: 'bicol regional training',
+  wvmc: 'western visayas medical center',
+  clmmrh: 'corazon locsin montelibano',
+  vsmmc: 'vicente sotto memorial',
+  evmc: 'eastern visayas medical center',
+  nmmc: 'northern mindanao medical center',
+  zcmc: 'zamboanga city medical center',
+  spmc: 'southern philippines medical center',
+  drmc: 'davao regional medical center',
+  crmc: 'cotabato regional medical center',
+}
+
+function queryWords(query: string): string[] {
+  const typed = searchable(query).trim()
+  return (Object.hasOwn(NICKNAMES, typed) ? NICKNAMES[typed]! : typed)
     .split(/\s+/)
     .slice(0, 8)
     .filter((word) => word.length > 0)
-    .map((word) => {
-      const regions = misspelledRegionsFor(word)
-      return (facility) => facility.searchText.includes(word) || regions.includes(facility.region)
-    })
+}
+
+/** A clinic whose address mentions a hospital must not hide that hospital. */
+export function namesFirst<T extends FacilityRow>(matches: T[], query: string): T[] {
+  const words = queryWords(query)
+  const named = (row: T) => {
+    const name = searchable(row.name)
+    return words.every((word) => name.includes(word))
+  }
+  return [...matches.filter(named), ...matches.filter((row) => !named(row))]
+}
+
+/** Every word must appear, in any order. */
+function matchesQuery(query: string): Predicate[] {
+  return queryWords(query).map((word) => {
+    const regions = misspelledRegionsFor(word)
+    return (facility) => facility.searchText.includes(word) || regions.includes(facility.region)
+  })
 }
 
 /** The facilities every given filter accepts, in index order. List, map and
@@ -185,6 +261,10 @@ export function filterFacilities(
   }
   if (filters.categoryAny && filters.categoryAny.length > 0) {
     predicates.push(hasCategory(filters.categoryAny))
+  }
+  if (filters.place) {
+    const { place } = filters
+    predicates.push((facility) => facility.placeIds.includes(place))
   }
   if (filters.region) {
     // Every recorded spelling counts, so a filter always equals its region hub.
@@ -249,22 +329,6 @@ export function rankByDistance(
     .sort((a, b) => a.distanceKm - b.distanceKm)
 }
 
-/** The recorded values a filter can offer, sorted. */
-export function distinctValues(
-  facilities: IndexedFacility[],
-  field: 'province' | 'serviceCapability' | 'ownership',
-): string[] {
-  const values = new Set<string>()
-  for (const facility of facilities) {
-    for (const value of field === 'province'
-      ? [facility.province, facility.secondaryProvince]
-      : [facility[field]]) {
-      if (value) values.add(value)
-    }
-  }
-  return [...values].sort()
-}
-
 export const PAGE_SIZE = 24
 export const MAX_RESULTS = PAGE_SIZE * 5
 export const SEARCH_PATH = '/api/directory'
@@ -278,15 +342,18 @@ export interface Area {
   count: number
 }
 
-export interface FilterOptions {
-  provinces: string[]
-  capabilities: string[]
-  ownerships: string[]
-}
-
 export class DirectoryBusy extends Error {}
 
+/** A weak signal can hold a request open for minutes without an answer. */
+const PATIENCE_MS = 20_000
+
 async function query<T>(body: object, signal?: AbortSignal): Promise<T> {
+  // AbortSignal.any is missing on older phones.
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  if (signal?.aborted) stop()
+  signal?.addEventListener('abort', stop)
+  const timer = setTimeout(stop, PATIENCE_MS)
   const options = {
     method: 'POST',
     cache: 'no-store',
@@ -294,22 +361,24 @@ async function query<T>(body: object, signal?: AbortSignal): Promise<T> {
     referrerPolicy: 'no-referrer',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
-    signal,
+    signal: controller.signal,
   } as const
-  const response = await fetch(SEARCH_PATH, options)
-  if (response.status === 429) throw new DirectoryBusy()
-  if (!response.ok) throw new Error('Directory request failed')
-  return response.json() as Promise<T>
-}
-
-export function filterOptions(region: string | null, signal: AbortSignal): Promise<FilterOptions> {
-  return query({ action: 'options', region }, signal)
+  try {
+    const response = await fetch(SEARCH_PATH, options)
+    if (response.status === 429) throw new DirectoryBusy()
+    if (!response.ok) throw new Error('Directory request failed')
+    return (await response.json()) as T
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', stop)
+  }
 }
 
 // Explicit fields only. Never serialize the caller's location, even on retries.
 function publicFilters(params: FacilityFilters): FacilityFilters {
-  const { query, category, categoryAny, region, province, serviceCapability, ownership } = params
-  return { query, category, categoryAny, region, province, serviceCapability, ownership }
+  const { query, category, categoryAny, place, region, province, serviceCapability, ownership } =
+    params
+  return { query, category, categoryAny, place, region, province, serviceCapability, ownership }
 }
 
 export async function searchFacilities(

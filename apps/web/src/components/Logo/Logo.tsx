@@ -17,7 +17,7 @@ export const Logo = ({ className, textClassName = '' }: Props) => {
       >
         <Cross className="size-5" />
       </span>
-      <span className={clsx('font-semibold tracking-tight text-lg', textClassName)}>Lunas</span>
+      <span className={clsx('text-xl font-extrabold', textClassName)}>Lunas</span>
     </span>
   )
 }

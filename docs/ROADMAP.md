@@ -6,6 +6,26 @@
 2. **Marketplace-ready MCP server (`apps/mcp`)** — Streamable HTTP JSON-RPC with mandatory MCP tool annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), canonical `lunas.sammatuba.com` citation URLs in every result, alias-aware region/province matching, `list_categories` tool, `/health`, and `/.well-known/mcp/server-card.json` discovery. Packaging templates in `extensions/` for ChatGPT App Directory, Claude Connectors Directory, Gemini CLI Extensions, and the Official MCP Registry.
 3. **Programmatic SEO & AEO authority (`apps/web`)** — Indexable category hub pages (`/categories/[slug]`), regional hub pages (`/regions/[slug]`), MCP documentation page (`/mcp-server`), trust/policy pages (`/privacy`, `/terms`), upgraded `/llms.txt` + `/llms-full.txt`, and `ItemList` / `BreadcrumbList` / `CollectionPage` JSON-LD while staying cleanly inside Cloudflare Workers' 20,000-file asset budget.
 
+## A guide for people who are sick, 2027-01-01
+
+Until now Lunas was a directory: the first screen was text, and finding care meant knowing the words for it. It is now built around two questions, what do you need and where are you.
+
+- **Home**: 911, the search, “Near me” and eight picture tiles fit the first phone screen. Typed phrases such as “dog bite cebu city” or “kagat ng aso” open the right list.
+- **Near me works everywhere.** Nine in ten facilities have no coordinates, so ranking by distance alone hid them. The browser now finds the visitor's city, shows the closest mapped facilities first and then the whole city. The position itself is never sent.
+- **Emergency words**: “heart attack”, “hirap huminga” and about 80 more put “Call 911” above a list of hospitals. Before, such a search said “nothing found”.
+- **Forgiving search**: hospital nicknames (PGH, NKTI), missing apostrophes (st lukes), small spelling errors (dasmarinyas) and whole sentences work. Of towns that share a name, the one with the most facilities opens.
+- **Numbers that connect**: cards dial a number with its area code first. 94 hospitals whose DOH number is out of date, PGH among them, use the number in the PhilHealth list.
+- **Free help**: 11 guides explain what PhilHealth and the law give, what it costs, the steps and what to bring. The rules for GAMOT (free medicine) and YAKAP (free check-up) are the ones that took effect today.
+- **Emergency**: 911 in one tap, danger signs, the right to care without a deposit, and other hotlines. It opens without a signal.
+- **English and Filipino** on every page, with a Listen button where the phone has a voice for the language.
+- **AI agents** read the same words: `get_care_guide` on the MCP server, a Markdown copy of each guide, FAQ structured data, and links such as `/?category=dialysis&place=cebu-city` that open a list directly.
+
+Removed: the daily featured cards with their optional Google photos (and the Google addresses in the content policy), the statistics on the home page, and the long filter panel. Category and region pages show 24 facilities instead of 60.
+
+**Size limits**: every page now loads less, so the limits for scripts, fonts and totals went down with `mise run perf:ratchet` (home from 1,389 KB to about 320 KB). One went up by decision: the HTML of `/about` from 13 KB to 17 KB, because the header, footer and emergency links are in two languages.
+
+**Before the guides are promoted**, they need a native Filipino reader, a clinician for the first-aid and danger-sign wording, and test calls to 1555, 1553, 143, 1383 and the poison centre. Check them again when PhilHealth publishes a circular, and each January.
+
 ## Browser review on 2026-12-30
 
 At 320 pixels, long province names, contact details and setup commands fit the screen. The sticky header hides scrolled text and underlines the current page. The footer labels the theme selector and keeps the selection legible while the colors change. With browser storage blocked, the selection lasts until the next page loads.

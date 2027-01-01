@@ -153,8 +153,13 @@ export function buildWebsiteJsonLd(baseUrl: string): JsonLdObject {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     name: SITE_NAME,
-    inLanguage: 'en',
+    inLanguage: ['en', 'fil'],
     url: `${base}/`,
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: { '@type': 'EntryPoint', urlTemplate: `${base}/?q={search_term_string}` },
+      'query-input': 'required name=search_term_string',
+    },
     publisher: {
       '@type': 'Organization',
       name: SITE_NAME,

@@ -7,12 +7,6 @@ declare global {
       MAP_ARTIFACTS_DIR?: string
       /** Basemap archive URL (R2 range-proxy route on Cloudflare). */
       NEXT_PUBLIC_BASEMAP_URL?: string
-      /**
-       * Optional Google Places API key (HTTP-referrer-restricted, public by
-       * design) enabling facility photos on featured cards. Absent = the UI
-       * renders its designed fallback tiles.
-       */
-      NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?: string
     }
   }
 }

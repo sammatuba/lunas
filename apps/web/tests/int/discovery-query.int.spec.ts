@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest'
 import { categorySlugsOf } from '@/utilities/categories'
 import {
   decodeIndex,
-  distinctValues,
   type FacilityFilters,
   filterFacilities,
   rankByDistance,
@@ -164,15 +163,6 @@ describe('ordering', () => {
     expect(ranked[0]?.facilityId).toBe('DOH000000000005032')
     const distances = ranked.map((facility) => facility.distanceKm ?? -1)
     expect(distances).toEqual([...distances].sort((a, b) => a - b))
-  })
-})
-
-describe('filter options', () => {
-  it('offers the provinces of both sources, sorted, without blanks', () => {
-    const provinces = distinctValues(index, 'province')
-    expect(provinces).toEqual([...provinces].sort())
-    expect(provinces).toEqual(expect.arrayContaining(['CEBU', 'CEBU CITY']))
-    expect(distinctValues(index, 'ownership')).toEqual(['Government', 'Private'])
   })
 })
 
